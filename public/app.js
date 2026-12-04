@@ -1353,7 +1353,7 @@ function render(keepScroll){
     else { html = errorHTML({ err: renderErr.message }); }
   }
   app.innerHTML = html;
-  const header = app.querySelector(':scope > .top'); if (header) header.classList.toggle('live-header',c.s === 'p_live' || c.s === 'd_live');
+  const header = app.querySelector(':scope > .top'); if (header){ header.classList.toggle('live-header',c.s === 'p_live' || c.s === 'd_live'); header.classList.toggle('profile-header',c.s === 'p_profile' || c.s === 'd_profile'); }
   const sc = app.querySelector('.scr'); if (sc){ sc.classList.toggle('live-screen',c.s === 'p_live' || c.s === 'd_live'); sc.scrollTop = st; }
   if (AFTER[c.s]) AFTER[c.s](c.p || {});
   applyTexts(app); renderEditUI();
