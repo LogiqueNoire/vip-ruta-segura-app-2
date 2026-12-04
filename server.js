@@ -46,7 +46,7 @@ const usuarioDesdeHoja = u => u && ({
   drv_status: S(u.drv_status || u.driver_status), yape_phone: S(u.yape_phone || u.yape), plin_phone: S(u.plin_phone || u.plin)
 });
 const NEON_USER_COLS = `u.id, u.email, u.dni, u.name, u.phone, u.pass_hash, u.is_admin, u.blocked, u.blocked_reason,
-  u.emerg_name, u.emerg_phone, u.selfie_file_id, u.dni_file_id, u.pax_status, u.pax_note, u.created_at,
+  u.emerg_name, u.emerg_phone, u.selfie_file_id, u.profile_photo_file_id, u.dni_file_id, u.pax_status, u.pax_note, u.created_at,
   dp.status as drv_status, dp.review_note as drv_note, dp.lic_num, dp.lic_cat, dp.lic_file_id,
   dp.vtype, dp.model, dp.plate, dp.color, dp.veh_ext_file_id, dp.veh_int_file_id, dp.veh_bag_file_id,
   dp.soat_until, dp.soat_file_id, dp.rt_ok, dp.ant_file_id, dp.yape_phone, dp.plin_phone`;
@@ -100,7 +100,8 @@ function setSession(res, uid, remember, email) {
   const parts = ['vip_sid=' + token, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
   if (PROD) parts.push('Secure');
   if (remember) parts.push('Max-Age=' + 30 * 86400);
-  res.setHeader('Set-Cookie', parts.join('; '));
+  const existing = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', [...(Array.isArray(existing) ? existing : existing ? [existing] : []), parts.join('; ')]);
 }
 const clearSession = res => res.setHeader('Set-Cookie', 'vip_sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
 
@@ -207,7 +208,7 @@ async function meDto(uid, userRecord) {
   const dto = {
     id: String(u.id), email: u.email, name: u.name, phone: u.phone, dni: u.dni, isAdmin: u.is_admin,
     emerg: { name: u.emerg_name || '', phone: u.emerg_phone || '' },
-    files: { selfie: fileUrl(u.selfie_file_id), dni_photo: fileUrl(u.dni_file_id) },
+    files: { selfie: fileUrl(u.selfie_file_id), profile_photo: fileUrl(u.profile_photo_file_id), dni_photo: fileUrl(u.dni_file_id) },
     pax: { status: u.pax_status, note: u.pax_note },
     driver: null
   };
@@ -249,7 +250,7 @@ const tripDto = t => ({
 async function driversMap(ids) {
   ids = [...new Set(ids.map(Number))].filter(Boolean); const out = {};
   if (!ids.length) return out;
-  const r = await q(`select u.id, u.name, u.selfie_file_id, u.created_at, dp.status, dp.lic_cat, dp.vtype, dp.model, dp.plate, dp.color,
+  const r = await q(`select u.id, u.name, u.selfie_file_id, u.profile_photo_file_id, u.created_at, dp.status, dp.lic_cat, dp.vtype, dp.model, dp.plate, dp.color,
       dp.veh_ext_file_id, dp.veh_int_file_id, dp.veh_bag_file_id,
       (select avg(stars)::float from reviews r where r.driver_id = u.id) as rating,
       (select count(*)::int from reviews r where r.driver_id = u.id) as nrev,
@@ -259,7 +260,7 @@ async function driversMap(ids) {
     const ok = d.status === 'approved';
     out[d.id] = {
       id: String(d.id), name: d.name, verified: ok, lic: d.lic_cat, rating: d.rating, reviews: d.nrev, trips: d.ntrips,
-      since: new Date(d.created_at).getFullYear(), photo: ok ? fileUrl(d.selfie_file_id) : null,
+      since: new Date(d.created_at).getFullYear(), photo: fileUrl(d.profile_photo_file_id) || (ok ? fileUrl(d.selfie_file_id) : null),
       vtype: d.vtype, model: d.model, plate: d.plate, color: d.color,
       photos: ok ? { ext: fileUrl(d.veh_ext_file_id), int: fileUrl(d.veh_int_file_id), bag: fileUrl(d.veh_bag_file_id) } : {}
     };
@@ -366,6 +367,59 @@ const api = express.Router();
 app.use('/api', api);
 
 /* ---------- registro e ingreso ---------- */
+api.get('/auth/google', (req, res) => {
+  const clientId = S(process.env.GOOGLE_CLIENT_ID), clientSecret = S(process.env.GOOGLE_CLIENT_SECRET);
+  if (!clientId || !clientSecret) return res.redirect('/?google=unavailable');
+  const state = crypto.randomBytes(24).toString('hex');
+  const signed = jwt.sign({ p: 'google-oauth', state }, SECRET, { expiresIn: '10m' });
+  const cookie = ['vip_google_state=' + encodeURIComponent(signed), 'Path=/api/auth/google', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600'];
+  if (PROD) cookie.push('Secure');
+  res.setHeader('Set-Cookie', cookie.join('; '));
+  const redirectUri = APP_URL + '/api/auth/google/callback';
+  const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account' });
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
+});
+
+api.get('/auth/google/callback', A(async (req, res) => {
+  const redirect = (result) => res.redirect('/' + (result ? '?google=' + result : ''));
+  const clientId = S(process.env.GOOGLE_CLIENT_ID), clientSecret = S(process.env.GOOGLE_CLIENT_SECRET);
+  if (!clientId || !clientSecret) return redirect('unavailable');
+  if (!req.query.code || !req.query.state) return redirect('error');
+  let cookieState;
+  try { cookieState = jwt.verify(cookies(req).vip_google_state || '', SECRET); } catch (_) { return redirect('error'); }
+  if (cookieState.p !== 'google-oauth' || cookieState.state !== S(req.query.state)) return redirect('error');
+  const redirectUri = APP_URL + '/api/auth/google/callback';
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ code:S(req.query.code), client_id:clientId, client_secret:clientSecret, redirect_uri:redirectUri, grant_type:'authorization_code' }), signal:AbortSignal.timeout(10000) });
+    const token = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !token.id_token) return redirect('error');
+    const infoRes = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token.id_token), { signal:AbortSignal.timeout(10000) });
+    const info = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok || info.aud !== clientId || !['accounts.google.com','https://accounts.google.com'].includes(info.iss) || ![true,'true'].includes(info.email_verified) || !Number.isFinite(Number(info.exp)) || Number(info.exp) * 1000 <= Date.now() || !isEmail(info.email)) return redirect('error');
+    const email = S(info.email).trim().toLowerCase();
+    let user = null, sessionId = null;
+    if (SHEETS_READS) {
+      try { const sheetUser = await buscarUsuarioPorCorreo(email); if (sheetUser) { user = usuarioDesdeHoja(sheetUser); sessionId = user.id; } } catch (_) {}
+    }
+    if (!user) { user = await buscarUsuarioNeonPorCorreo(email); if (user) sessionId = user.id; }
+    if (!user) {
+      const name = S(info.name).trim().slice(0, 120) || email.split('@')[0];
+      const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const created = await q('insert into users (email, name, pass_hash, terms_accepted_at) values ($1,$2,$3,now()) on conflict do nothing returning id', [email,name,randomPassword]);
+      user = created.rowCount ? await buscarUsuarioNeonPorId(created.rows[0].id) : await buscarUsuarioNeonPorCorreo(email);
+      if (user) sessionId = user.id;
+    }
+    if (!user || user.blocked) return redirect('error');
+    const me = await meDto(sessionId,user);
+    if (!me) return redirect('error');
+    const clear = ['vip_google_state=','Path=/api/auth/google','HttpOnly','SameSite=Lax','Max-Age=0'];
+    if (PROD) clear.push('Secure');
+    res.setHeader('Set-Cookie',clear.join('; '));
+    setSession(res,sessionId,true,email);
+    redirect();
+  } catch (err) { console.error('[auth/google]', err.message); redirect('error'); }
+}));
+
 // 1) El DNI se valida contra RENIEC (apis.net.pe) desde el servidor y devuelve el nombre oficial.
 api.post('/dni', A(async (req, res) => {
   limit('dni|' + req.ip, 20, 3600e3);
@@ -415,6 +469,7 @@ api.post('/auth/register', A(async (req, res) => {
   const b = req.body; let d, e;
   try { d = jwt.verify(S(b.dniToken), SECRET); e = jwt.verify(S(b.emailToken), SECRET); } catch (_) { fail(400, 'Tu verificación venció. Empieza de nuevo.'); }
   if (d.p !== 'dni' || e.p !== 'email') fail(400, 'Verificación no válida.');
+  if (b.termsAccepted !== true) fail(400, 'Debes aceptar los términos y condiciones para crear tu cuenta.');
   if (!isPhone(b.phone)) fail(400, 'El celular debe tener 9 dígitos y empezar con 9.');
   if (S(b.password).length < 6) fail(400, 'La contraseña debe tener al menos 6 caracteres.');
   const role = b.role === 'conductor' ? 'conductor' : 'pasajero';
@@ -422,7 +477,7 @@ api.post('/auth/register', A(async (req, res) => {
   let uid;
   try {
     uid = await tx(async c => {
-      const u = (await c.query('insert into users (email, dni, name, phone, pass_hash) values ($1,$2,$3,$4,$5) returning id', [e.email, d.dni, d.name, S(b.phone), hash])).rows[0].id;
+      const u = (await c.query('insert into users (email, dni, name, phone, pass_hash, terms_accepted_at) values ($1,$2,$3,$4,$5,now()) returning id', [e.email, d.dni, d.name, S(b.phone), hash])).rows[0].id;
       if (role === 'conductor') await c.query('insert into driver_profiles (user_id) values ($1)', [u]);
       return u;
     });
@@ -462,6 +517,52 @@ api.post('/auth/login', A(async (req, res) => {
   setSession(res, SHEETS_READS ? u.id : meRecord.id, req.body.remember !== false, u.email);
   res.json({ me });
 }));
+
+api.post('/auth/password-reset/code', A(async (req, res) => {
+  const email = S(req.body.email).trim().toLowerCase();
+  if (!isEmail(email)) fail(400, 'Escribe un correo válido.');
+  limit('reset-code|' + req.ip, 10, 3600e3);
+  limit('reset-code|' + email, 5, 3600e3);
+  const u = await buscarUsuarioNeonPorCorreo(email);
+  // Respuesta uniforme para no revelar si un correo tiene cuenta.
+  if (u) {
+    const last = (await q('select created_at from password_reset_codes where lower(email) = $1 order by created_at desc limit 1', [email])).rows[0];
+    if (last && Date.now() - new Date(last.created_at).getTime() < 45e3) return res.json({ ok:true, message:'Si el correo está registrado, recibirás un código en unos minutos.' });
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    await q('update password_reset_codes set used = true where lower(email) = $1 and not used', [email]);
+    const row = (await q(`insert into password_reset_codes (email, code_hash, expires_at) values ($1,$2,now() + interval '10 minutes') returning id`, [email, sha('reset|' + email + '|' + code)])).rows[0];
+    const sent = await sendMail(email, 'Código para recuperar tu contraseña · VIP Ruta Segura', 'Recupera tu contraseña',
+      '<p>Usa este código para crear una nueva contraseña:</p><p style="font-size:32px;letter-spacing:6px;font-weight:800;margin:8px 0">' + code + '</p><p>Vence en 10 minutos. Si no solicitaste el cambio, ignora este correo.</p>',
+      'Tu código de recuperación es ' + code + '. Vence en 10 minutos.');
+    if (!sent && MAIL_OK) { await q('delete from password_reset_codes where id = $1', [row.id]); fail(502, 'No pudimos enviar el correo ahora. Inténtalo en un momento.'); }
+  }
+  res.json({ ok: true, message: 'Si el correo está registrado, recibirás un código en unos minutos.' });
+}));
+
+api.post('/auth/password-reset/confirm', A(async (req, res) => {
+  const email = S(req.body.email).trim().toLowerCase(), code = S(req.body.code).trim(), password = S(req.body.password);
+  if (!isEmail(email) || !/^\d{6}$/.test(code)) fail(400, 'Revisa el correo y el código de 6 dígitos.');
+  if (password.length < 6 || password.length > 200) fail(400, 'La contraseña debe tener entre 6 y 200 caracteres.');
+  limit('reset-confirm|' + req.ip, 20, 3600e3);
+  limit('reset-confirm|' + email, 10, 3600e3);
+  const hash = await bcrypt.hash(password, 10);
+  let wrongCode = false;
+  await tx(async client => {
+    const c = (await client.query(`select * from password_reset_codes where lower(email) = $1 and not used and expires_at > now() order by created_at desc limit 1 for update`, [email])).rows[0];
+    if (!c) fail(400, 'El código venció. Pide uno nuevo.');
+    if (c.attempts >= 5) fail(429, 'Demasiados intentos con este código. Pide uno nuevo.');
+    if (c.code_hash !== sha('reset|' + email + '|' + code)) {
+      await client.query('update password_reset_codes set attempts = attempts + 1 where id = $1', [c.id]);
+      wrongCode = true;
+      return;
+    }
+    const updated = await client.query('update users set pass_hash = $2 where lower(email) = $1 returning id', [email, hash]);
+    if (!updated.rowCount) fail(400, 'No encontramos una cuenta con ese correo.');
+    await client.query('update password_reset_codes set used = true where id = $1', [c.id]);
+  });
+  if (wrongCode) fail(400, 'El código no coincide. Revisa tu correo.');
+  res.json({ ok: true });
+}));
 api.post('/auth/logout', (req, res) => { clearSession(res); res.json({ ok: true }); });
 
 /* ---------- mi cuenta ---------- */
@@ -474,6 +575,15 @@ api.get('/me', A(async (req, res) => {
 api.put('/me/profile', needUser, A(async (req, res) => {
   const b = req.body, sets = [], vals = [req.user.id];
   const add = (col, v) => { vals.push(v); sets.push(col + ' = $' + vals.length); };
+  if (b.email !== undefined) {
+    if (SHEETS_READS) fail(409, 'El cambio de correo no está disponible con la sincronización de hojas activa.');
+    const email = S(b.email).trim().toLowerCase();
+    if (!isEmail(email)) fail(400, 'Escribe un correo válido.');
+    let token; try { token = jwt.verify(S(b.emailToken), SECRET); } catch (_) { fail(400, 'El código de correo venció. Solicita otro.'); }
+    if (token.p !== 'email' || token.email !== email) fail(400, 'Verifica el nuevo correo antes de guardarlo.');
+    if ((await q('select 1 from users where lower(email) = $1 and id <> $2', [email, req.user.id])).rowCount) fail(409, 'Ese correo ya pertenece a otra cuenta.');
+    add('email', email);
+  }
   if (b.phone !== undefined) { if (!isPhone(b.phone)) fail(400, 'El celular debe tener 9 dígitos y empezar con 9.'); add('phone', S(b.phone)); }
   if (b.emerg) {
     const n = S(b.emerg.name).trim().slice(0, 60);
@@ -482,6 +592,7 @@ api.put('/me/profile', needUser, A(async (req, res) => {
     add('emerg_name', n); add('emerg_phone', S(b.emerg.phone));
   }
   if (sets.length) await q('update users set ' + sets.join(', ') + ' where id = $1', vals);
+  if (b.email !== undefined) setSession(res, req.user.id, true, S(b.email).trim().toLowerCase());
   res.json({ me: await meDtoAfterWrite(req.user.id, req.user) });
 }));
 
@@ -517,7 +628,7 @@ async function reopenReview(uid, role) {
 }
 
 const FILE_KINDS = {
-  selfie: ['users', 'selfie_file_id', 'both'], dni_photo: ['users', 'dni_file_id', 'both'],
+  selfie: ['users', 'selfie_file_id', 'both'], profile_photo: ['users', 'profile_photo_file_id', 'both'], dni_photo: ['users', 'dni_file_id', 'both'],
   lic: ['dp', 'lic_file_id', 'conductor'], soat: ['dp', 'soat_file_id', 'conductor'], ant: ['dp', 'ant_file_id', 'conductor'],
   veh_ext: ['dp', 'veh_ext_file_id', 'conductor'], veh_int: ['dp', 'veh_int_file_id', 'conductor'], veh_bag: ['dp', 'veh_bag_file_id', 'conductor']
 };
@@ -537,7 +648,7 @@ api.post('/me/files', needUser, A(async (req, res) => {
     await c.query(`update ${tbl} set ${def[1]} = $2 where ${key} = $1`, [req.user.id, id]);
     if (old) await c.query('delete from files where id = $1 and owner_id = $2', [old, req.user.id]);
   });
-  if (def[0] === 'users') { await reopenReview(req.user.id, 'pasajero'); if (req.user.drv_status) await reopenReview(req.user.id, 'conductor'); }
+  if (def[0] === 'users' && kind !== 'profile_photo') { await reopenReview(req.user.id, 'pasajero'); if (req.user.drv_status) await reopenReview(req.user.id, 'conductor'); }
   else await reopenReview(req.user.id, 'conductor');
   res.json({ me: await meDtoAfterWrite(req.user.id, req.user) });
 }));

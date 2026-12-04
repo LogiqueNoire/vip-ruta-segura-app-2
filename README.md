@@ -1,5 +1,11 @@
 # VIP Ruta Segura · versión real
 
+## Organización del cliente
+
+Las pantallas están en `src/app/views/`, los componentes compartidos en `src/app/components/`, las acciones en `src/app/actions/` y el estado y las utilidades en `src/app/core/`. Los estilos están en `public/styles/app.css`.
+
+Edita esos archivos fuente y ejecuta `npm run build:client` para generar `public/app.js`. `npm start` y `npm run dev` también lo generan antes de iniciar el servidor. Los fragmentos se concatenan en el orden definido en `scripts/build-client.js` para conservar el alcance compartido de la aplicación.
+
 App para reservar asientos Trujillo ⇄ Chiclayo. Mismo diseño de siempre, pero ahora todo sale de una base de datos Neon (Postgres): cuentas, viajes, asientos, pagos, calificaciones e incidentes.
 
 ```

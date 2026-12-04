@@ -5,8 +5,9 @@
   "description": "VIP Ruta Segura: reservas de asientos Trujillo - Chiclayo (Express + Neon Postgres).",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "build:client": "node scripts/build-client.js",
+    "start": "node scripts/build-client.js && node server.js",
+    "dev": "node scripts/build-client.js && node --watch server.js",
     "seed:demo": "node scripts/seed-demo-trips.js",
     "sync:sheets": "node scripts/sync-postgres-to-sheets.js"
   },

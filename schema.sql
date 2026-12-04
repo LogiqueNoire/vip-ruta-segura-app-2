@@ -12,7 +12,9 @@ create table if not exists users (
   blocked_reason  text,
   emerg_name      text,
   emerg_phone     text,
+  terms_accepted_at timestamptz,
   selfie_file_id  bigint,
+  profile_photo_file_id bigint,
   dni_file_id     bigint,
   -- revisión manual del pasajero (selfie + foto del DNI) -> insignia «Pasajero confiable»
   pax_status      text not null default 'none' check (pax_status in ('none','pending','approved','rejected')),
@@ -21,6 +23,8 @@ create table if not exists users (
 );
 create unique index if not exists users_email_uq on users (lower(email));
 create unique index if not exists users_dni_uq on users (dni) where dni is not null;
+alter table users add column if not exists terms_accepted_at timestamptz;
+alter table users add column if not exists profile_photo_file_id bigint;
 
 -- Perfil de chófer: documentos, vehículo y números donde cobra (Yape/Plin).
 create table if not exists driver_profiles (
@@ -69,6 +73,17 @@ create table if not exists email_codes (
   created_at  timestamptz not null default now()
 );
 create index if not exists email_codes_email_idx on email_codes (lower(email), created_at desc);
+
+create table if not exists password_reset_codes (
+  id          bigserial primary key,
+  email       text not null,
+  code_hash   text not null,
+  expires_at  timestamptz not null,
+  attempts    int not null default 0,
+  used        boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists password_reset_codes_email_idx on password_reset_codes (lower(email), created_at desc);
 
 create table if not exists trips (
   id          bigserial primary key,

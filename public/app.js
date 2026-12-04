@@ -2,6 +2,7 @@
 'use strict';
 const app = document.getElementById('app');
 const phone = document.getElementById('phone');
+const advisorFab = document.querySelector('.advisor-fab');
 const ORIG_HEAD = document.head.innerHTML, ORIG_BODY = document.body.innerHTML;
 /* Textos editados por la dueña: { "texto original": "texto nuevo" }. __ts decide qué copia es la más reciente. */
 let TX = {};
@@ -71,6 +72,8 @@ const I = {
   belt:'<path d="M6 3l12 18M4 14h16"/>',
   gps:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   chat:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
+  eye:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="m15 18-.722-3.25"/><path d="M2 8a10.645 10.645 0 0 0 20 0"/><path d="m20 15-1.726-2.05"/><path d="m4 15 1.726-2.05"/><path d="m9 18 .722-3.25"/><path d="m2 2 20 20"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   car:'<path d="M4 16v-4l2-5h12l2 5v4z"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/><path d="M4 12h16"/>',
@@ -184,7 +187,7 @@ function cacheTrips(list){ (list||[]).forEach(t => { DB_.trips[t.id] = t; }); }
 function trip(id){ return id ? DB_.trips[id] || null : null; }
 function myDriverView(){
   const c = ME.driver;
-  return { id:ME.id, name:ME.name, verified:c.status === 'approved', rating:c.rating, reviews:c.reviews, trips:0, since:new Date().getFullYear(), photo:ME.files.selfie, photos:{ ext:c.veh.ext, int:c.veh.int, bag:c.veh.bag }, vtype:c.veh.type, model:c.veh.model, plate:c.veh.plate, color:c.veh.color, lic:c.lic.cat };
+  return { id:ME.id, name:ME.name, verified:c.status === 'approved', rating:c.rating, reviews:c.reviews, trips:0, since:new Date().getFullYear(), photo:ME.files.profile_photo || ME.files.selfie, photos:{ ext:c.veh.ext, int:c.veh.int, bag:c.veh.bag }, vtype:c.veh.type, model:c.veh.model, plate:c.veh.plate, color:c.veh.color, lic:c.lic.cat };
 }
 function driver(id){ return DB_.drivers[id] || (ME && ME.driver && id === ME.id ? myDriverView() : { id, name:'Conductor', verified:false, photos:{}, lic:'—', color:'#ECEEF1', model:'', plate:'' }); }
 function driverFor(t){ const d = driver(t.driverId); return Object.assign({}, d, { model:t.model || d.model, plate:t.plate || d.plate, color:t.color || d.color, vtype:t.vtype }); }
@@ -284,7 +287,7 @@ function along(q){
 
 /* ---------- GPS en vivo: la posición viene del celular del conductor */
 function avatarOf(d, size){ if (d && d.photo) return '<img class="avatar" src="'+esc(d.photo)+'" width="'+size+'" height="'+size+'" alt="'+esc(d.name||'Foto')+'" style="object-fit:cover">'; return avatarSVG(d || {}, size); }
-function avatarMe(size){ if (ME && ME.files && ME.files.selfie) return '<img class="avatar" src="'+esc(ME.files.selfie)+'" width="'+size+'" height="'+size+'" alt="Tu foto" style="object-fit:cover">'; const n = (ME && ME.name) || 'Tú'; return avatarSVG({ name:n, skin:hash(n)%6, hair:hash(n+'h')%5 }, size); }
+function avatarMe(size){ const photo = ME && ME.files && (ME.files.profile_photo || ME.files.selfie); if (photo) return '<img class="avatar" src="'+esc(photo)+'" width="'+size+'" height="'+size+'" alt="Tu foto" style="object-fit:cover">'; const n = (ME && ME.name) || 'Tú'; return avatarSVG({ name:n, skin:hash(n)%6, hair:hash(n+'h')%5 }, size); }
 
 // Proyecta una coordenada sobre la ruta para saber el avance (0 = Trujillo, 1 = Chiclayo).
 function snapRoute(lat, lon){
@@ -389,7 +392,10 @@ const chip = (label, on, act, arg) => '<button class="chip" aria-pressed="'+(!!o
 function field(id, label, opt){
   opt = opt || {};
   const v = F[id] != null ? F[id] : (opt.value || '');
-  return '<div class="fld"><label for="f-'+id+'">'+label+'</label><input id="f-'+id+'" data-f="'+id+'" type="'+(opt.type||'text')+'" value="'+esc(v)+'"'+(opt.ph?' placeholder="'+esc(opt.ph)+'"':'')+(opt.mode?' inputmode="'+opt.mode+'"':'')+(opt.max?' maxlength="'+opt.max+'"':'')+(opt.auto?' autocomplete="'+opt.auto+'"':'')+(opt.ro?' readonly':'')+'>'+(opt.hint?'<span class="hint" id="h-'+id+'">'+opt.hint+'</span>':'')+'</div>';
+  const eyeAct = ({pass:'regShowPass',lpass:'loginShowPass',resetPass:'resetShowPass',resetConfirm:'resetShowPass'})[id];
+  const isVisible = id === 'pass' ? F.showPass : id === 'lpass' ? F.loginShowPass : F.resetShowPass;
+  const input = '<input id="f-'+id+'" data-f="'+id+'" type="'+(opt.type||'text')+'" value="'+esc(v)+'"'+(eyeAct?' style="padding-right:58px"':'')+(opt.ph?' placeholder="'+esc(opt.ph)+'"':'')+(opt.mode?' inputmode="'+opt.mode+'"':'')+(opt.max?' maxlength="'+opt.max+'"':'')+(opt.auto?' autocomplete="'+opt.auto+'"':'')+(opt.ro?' readonly':'')+'>';
+  return '<div class="fld"><label for="f-'+id+'">'+label+'</label>'+(eyeAct?'<div class="input-eye-wrap" style="position:relative;width:100%">'+input+'<button class="input-eye" style="position:absolute;right:7px;top:50%;transform:translateY(-50%);width:42px;height:42px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:transparent;color:#66758A;cursor:pointer" type="button" data-act="'+eyeAct+'" aria-label="'+(isVisible?'Ocultar':'Mostrar')+' contraseña" aria-pressed="'+!!isVisible+'" title="'+(isVisible?'Ocultar':'Mostrar')+' contraseña"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[isVisible?'eyeOff':'eye']+'</svg></button></div>':input)+(opt.hint?'<span class="hint" id="h-'+id+'">'+opt.hint+'</span>':'')+'</div>';
 }
 
 function navBar(cur){
@@ -431,7 +437,6 @@ function tripCard(t){
     '<span class="seatsleft '+(free<=2?'low':'')+'">'+(gone?'Ya salió':full?'Lleno':free+' de '+t.seats+' libres')+(dis?'':'<span class="mb">'+bars+'</span>')+'</span></span>'+
   '</button>';
 }
-
 /* =========================================================
    Pantallas
    ========================================================= */
@@ -490,7 +495,7 @@ SCREENS.landing = () => {
      CHANGES.map(c => '<div class="quote"><span class="src">'+c.src+'</span><q>'+c.fb+'</q><span class="fix">'+ic('check',15)+c.ch+'</span></div>').join('')+
    '</div></section>'+
    '<section class="faq"><p class="eb">Preguntas frecuentes</p>'+
-     faq('¿Cuánto equipaje puedo llevar?','En auto y minivan, 1 maleta mediana y 1 mochila por pasajero. En camioneta entra 1 maleta grande.')+
+     faq('¿Cuánto equipaje puedo llevar?','Por asiento: en auto y minivan, 1 maleta mediana y 1 mochila; en camioneta, 1 maleta grande y 1 mochila. Si llevas equipaje adicional o voluminoso, consulta al conductor antes de reservar.')+
      faq('¿Cuánto tiempo me espera el conductor?','Llega 15 minutos antes. El conductor espera como máximo 20 minutos después de la hora de salida; si no llegas, pierdes tu asiento.')+
      faq('¿Cómo sé que el conductor es el correcto?','Antes de subir, compara la foto, el nombre y la placa con los que ves en tu boleto. Si algo no coincide, no subas y repórtalo desde la app.')+
    '</section>'+
@@ -505,7 +510,6 @@ function promoCards(ns){
     '<div class="promo light"><span class="pct">−10%</span><b>Horario valle</b><span>Salidas entre 10:00 a. m. y 3:00 p. m.</span></div>'+
     '<div class="promo light"><span class="pct">−10%</span><b>'+esc(ns.n)+'</b><span>'+dateLong(ymd(ns.d))+'. También Fiestas Patrias, Navidad y Año Nuevo.</span></div>';
 }
-
 /* ---------- inicio guiado: presentación, bienvenida, registro por pasos */
 const SLIDES = [
   { icon:'shield', t:'Sabes quién te lleva', d:'Conductores con DNI, licencia y antecedentes revisados.' },
@@ -550,13 +554,13 @@ SCREENS.reg = (p) => {
     btn = 'Siguiente: tu contraseña';
   } else {
     body = '<h2 class="h-xl">Crea tu contraseña</h2><p class="muted">Mínimo 6 caracteres.</p>'+bigField('pass','Contraseña',{type:F.showPass?'text':'password', ph:'••••••', auto:'new-password'})+
-      '<button class="link" data-act="regShowPass" style="align-self:flex-start">'+(F.showPass?'Ocultar':'Mostrar')+' contraseña</button>'+
+      '<div class="check"><input type="checkbox" id="f-terms" '+(F.termsAccepted?'checked':'')+'><span>Acepto los <button class="link" data-act="terms" type="button">términos y condiciones</button> y la política de privacidad.</span></div>'+
       '<label class="check"><input type="checkbox" id="f-rem" '+(F.noRemember?'':'checked')+'> Recordar mi cuenta en este celular</label>';
     btn = 'Crear mi cuenta';
   }
   return top(r === 'pasajero' ? 'Cuenta de pasajero' : 'Cuenta de conductor', { sub:'Paso '+st+' de 4' })+
     '<main class="scr reg">'+bar+body+
-      '<button class="btn reg-next" id="btn-next" data-act="regNext" '+(regStepValid()?'':'disabled')+'>'+btn+' '+ic('chev',20)+'</button>'+
+      '<button class="btn reg-next" id="btn-next" data-act="regNext" '+(regStepValid() && (st !== 4 || F.termsAccepted)?'':'disabled')+'>'+btn+' '+ic('chev',20)+'</button>'+
     '</main>';
 };
 AFTER.reg = () => { const i = app.querySelector('.reg input:not([readonly])'); if (i && !('ontouchstart' in window)) i.focus(); };
@@ -567,12 +571,28 @@ SCREENS.ready = () => {
     '<div class="onb-bot">'+(r!=='conductor' ? '<button class="btn" data-act="tab" data-arg="p_home">Buscar mi viaje '+ic('chev',20)+'</button>' : '<button class="btn" data-act="driverDocs">Subir mis documentos '+ic('chev',20)+'</button><button class="btn line" data-act="tab" data-arg="d_home">Ver mi panel primero</button>')+'</div></div>';
 };
 SCREENS.login = () => top('Ingresar')+
-  '<main class="scr reg"><h2 class="h-xl">Hola de nuevo</h2><p class="muted">Ingresa con tu correo y tu contraseña.</p>'+
-    bigField('lemail','Correo',{type:'email', ph:'tucorreo@gmail.com', auto:'email'})+bigField('lpass','Contraseña',{type:'password', ph:'••••••', auto:'current-password'})+
-    '<p class="hint err" id="lerr"></p>'+
-    '<span class="muted">¿No tienes cuenta? <button class="link" data-act="tab" data-arg="welcome">Créala en 2 minutos</button></span></main>'+
-  '<div class="bar"><button class="btn" data-act="doLogin">Ingresar '+ic('chev',20)+'</button></div>';
+  '<main class="scr reg login-form"><h2 class="h-xl">Hola de nuevo</h2><p class="muted">Ingresa con tu correo y tu contraseña.</p>'+
+    bigField('lemail','Correo',{type:'email', ph:'tucorreo@gmail.com', auto:'email'})+bigField('lpass','Contraseña',{type:F.loginShowPass?'text':'password', ph:'••••••', auto:'current-password'})+
+    '<button class="link" data-act="resetStart" style="align-self:flex-start">¿Olvidaste tu contraseña?</button>'+
+    '<p class="hint err" id="lerr"></p>'+(F.googleUnavailable?'<p class="hint">El acceso con Google requiere GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en la configuración del servidor.</p>':'')+(F.googleError?'<p class="hint err">No pudimos validar tu acceso con Google. Inténtalo de nuevo.</p>':'')+'<a class="btn line" href="/api/auth/google">Continuar con Google</a><small class="muted">Al continuar aceptas los <button class="link" data-act="terms">términos y condiciones</button>.</small>'+
+    '<span class="muted">¿No tienes cuenta? <button class="link" data-act="tab" data-arg="welcome">Créala en 2 minutos</button></span><button class="btn" data-act="doLogin">Ingresar '+ic('chev',20)+'</button><a class="btn line" href="https://wa.me/51972295066?text=Hola%2C%20necesito%20ayuda%20con%20VIP%20Ruta%20Segura" target="_blank" rel="noopener">'+ic('chat',18)+'Hablar con un asesor</a></main>';
 
+SCREENS.passwordReset = () => top('Recuperar contraseña')+
+  '<main class="scr reg password-reset-form"><h2 class="h-xl">'+(F.resetStep===2?'Crea una contraseña nueva':'Recupera tu cuenta')+'</h2><p class="muted">'+(F.resetStep===2?'Escribe el código de 6 dígitos que enviamos a '+esc(F.resetEmail||'')+'.':'Te enviaremos un código temporal al correo asociado a tu cuenta.')+'</p>'+
+  (F.resetStep===2?bigField('resetCode','Código de 6 dígitos',{ph:'• • • • • •',mode:'numeric',max:6,auto:'one-time-code'})+bigField('resetPass','Nueva contraseña',{type:F.resetShowPass?'text':'password',ph:'Mínimo 6 caracteres',auto:'new-password'})+bigField('resetConfirm','Repite la contraseña',{type:F.resetShowPass?'text':'password',ph:'Repite la contraseña',auto:'new-password'}):bigField('resetEmail','Correo',{type:'email',ph:'tucorreo@gmail.com',auto:'email'}))+
+  '<p class="hint">Si no ves el mensaje, revisa la carpeta de spam.</p></main><div class="bar"><button class="btn" data-act="'+(F.resetStep===2?'resetComplete':'resetRequest')+'">'+(F.resetStep===2?'Guardar contraseña':'Enviarme el código')+' '+ic('chev',20)+'</button></div>';
+
+SCREENS.terms = () => top('Términos y privacidad')+
+  '<main class="scr reg"><article class="card tight legal"><p><b>VIP Ruta Segura</b><br>Última actualización: 3 de diciembre de 2026</p>'+
+  '<h3>1. Alcance del servicio</h3><p>VIP Ruta Segura facilita la búsqueda y coordinación de viajes compartidos entre pasajeros y conductores en la ruta Trujillo–Chiclayo. La plataforma permite consultar viajes, solicitar asientos, compartir información del trayecto y contactar a las partes. La disponibilidad depende de cada viaje publicado.</p>'+
+  '<h3>2. Cuenta y datos correctos</h3><p>Debes brindar información verdadera y mantenerla actualizada. La cuenta es personal: protege tu contraseña y avísanos si sospechas que alguien accedió a ella. Podemos solicitar validación de identidad y documentos para proteger a la comunidad. Los conductores solo pueden publicar tras completar la verificación indicada en la app.</p>'+
+  '<h3>3. Reservas y pagos</h3><p>Una solicitud de asiento queda sujeta a disponibilidad y confirmación según el flujo mostrado en la app. Cuando el conductor recibe el pago directamente por Yape o Plin, verifica la operación y confirma o rechaza el comprobante. Revisa el monto, destino y condiciones del viaje antes de pagar. VIP Ruta Segura no recibe ni custodia esos pagos.</p>'+
+  '<h3>4. Compromisos de pasajeros y conductores</h3><p>Ambas partes deben respetar el horario, la ruta acordada, las normas de tránsito y el trato respetuoso. El conductor debe mantener documentación y vehículo habilitados; el pasajero debe llegar puntualmente y cuidar sus pertenencias. No se permiten conductas ilegales, discriminación, acoso ni información engañosa.</p><p>Equipaje incluido por pasajero: en auto y minivan, una maleta mediana y una mochila; en camioneta, una maleta grande y una mochila. Consulta al conductor antes de reservar si llevas equipaje adicional o voluminoso. El espacio disponible depende del vehículo y de los demás pasajeros.</p>'+
+  '<h3>5. Seguridad y emergencias</h3><p>La función SOS permite enviar una alerta a tu contacto de emergencia y a la central cuando esté disponible. La ubicación depende de los permisos y señal del dispositivo. El SOS no reemplaza una llamada a emergencias ni garantiza respuesta inmediata; si hay peligro, llama a los servicios locales. Verifica siempre la placa y los datos del vehículo antes de subir.</p>'+
+  '<h3>6. Ubicación y privacidad</h3><p>Usamos los datos de cuenta, contacto, reservas, verificaciones y ubicación que aportes para operar viajes, brindar soporte, atender alertas y prevenir abusos. Solo compartimos los datos necesarios con las personas involucradas en tu viaje o con personal autorizado para seguridad y soporte. Puedes decidir cuándo compartir tu ubicación desde la app y retirar el permiso del dispositivo. Conservamos la información durante el tiempo necesario para estos fines y obligaciones aplicables.</p>'+
+  '<h3>7. Disponibilidad y responsabilidad</h3><p>Buscamos mantener la plataforma disponible y segura, pero puede haber interrupciones por conectividad, mantenimiento o servicios externos. Cada usuario es responsable de cumplir sus obligaciones y de verificar los detalles del viaje. La plataforma facilita el contacto y la coordinación; no sustituye las precauciones personales ni los acuerdos directos entre pasajeros y conductores.</p>'+
+  '<h3>8. Ayuda, reclamos y cambios</h3><p>Para consultas o reclamos, escribe al WhatsApp de atención <a href="https://wa.me/51972295066" target="_blank" rel="noopener">+51 972 295 066</a>. Podemos actualizar estos términos para reflejar cambios del servicio; mostraremos la fecha de actualización en esta pantalla. El uso continuado después de una actualización implica aceptar los términos vigentes.</p>'+
+  '<h3>9. Referencias y aceptación</h3><p>Este texto toma como referencia la <a href="https://www.gob.pe/institucion/congreso-de-la-republica/normas-legales/243470" target="_blank" rel="noopener">Ley N.° 29733 de Protección de Datos Personales</a> y su <a href="https://www.gob.pe/institucion/anpd/normas-legales/6554453-16-2024-jus" target="_blank" rel="noopener">Reglamento, D.S. N.° 016-2024-JUS</a>. Al crear una cuenta declaras que leíste estos términos y la política de privacidad. Si no estás de acuerdo, no continúes con el registro.</p></article></main>';
 /* ---------- verificación (selfie y DNI los revisa el administrador) */
 function vList(role){
   const a = ME, d = C();
@@ -637,8 +657,6 @@ function vBody(role, k){
   if (k === 'pay') return '<p style="font-size:14px;color:var(--ink2)">Los pasajeros te pagan directo a este número y tú confirmas el pago en la app. Pon al menos uno.</p><div class="row2">'+field('yape','Número de Yape',{mode:'numeric', max:9, ph:'9XX XXX XXX', value:c.yape})+field('plin','Número de Plin',{mode:'numeric', max:9, ph:'9XX XXX XXX', value:c.plin})+'</div><button class="btn sm dark" data-act="savePay">Guardar</button>';
   return '';
 }
-
-
 /* =========================================================
    Cargadores: cada pantalla pide al servidor lo que necesita
    ========================================================= */
@@ -779,6 +797,7 @@ SCREENS.p_trip = (p) => {
       '<div class="amen">'+v.feats.map((f,i) => '<span>'+ic(['snow','belt','bolt','users'][i],16)+f+'</span>').join('')+'</div>'+
       (ph.ext || ph.int ? '' : '<small class="muted">Ilustración de referencia: el conductor aún no subió fotos.</small>')+
     '</section>'+
+    '<section class="note info">'+ic('bag',20)+'<span><b>Equipaje incluido por asiento:</b> '+esc(v.bags)+'. Si llevas más, consulta al conductor antes de reservar.</span></section>'+
     '<section class="card"><div class="drvcard">'+avatarOf(d,58)+'<div><b>'+esc(d.name)+'</b><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">'+verBadge(d)+'<span class="stars">'+starI(13)+ratingTxt(d.id)+'</span><small class="muted">'+(d.trips ? d.trips.toLocaleString('es-PE')+' viajes · ' : '')+'desde '+d.since+'</small></div></div></div>'+
       (d.verified ? '<ul class="checks"><li>'+ic('check',15)+'DNI validado</li><li>'+ic('check',15)+'Licencia '+esc(d.lic)+' revisada</li><li>'+ic('check',15)+'SOAT y revisión técnica</li><li>'+ic('check',15)+'Antecedentes revisados</li></ul>' : '')+'</section>'+
     '<section class="card"><h3>Recorrido</h3><div class="timeline">'+
@@ -974,23 +993,38 @@ SCREENS.p_rate = (p) => {
 };
 
 /* ---------- perfil pasajero */
+SCREENS.editProfile = () => {
+  const a = ME || {}, emerg = a.emerg || {};
+  return top('Editar perfil')+'<main class="scr reg profile-edit">'+
+    '<h2 class="h-xl">Tus datos</h2><p class="muted">Mantén actualizado tu celular para coordinar tus viajes.</p>'+
+    '<div class="fld"><label>Nombre</label><input value="'+esc(a.name||'')+'" readonly><small class="muted">Validado con tu documento de identidad.</small></div>'+
+    '<div class="profile-photo-edit">'+avatarMe(72)+'<div><b>Foto de perfil</b><small class="muted">Visible para tus compañeros de viaje.</small><label class="btn sm line" for="profile-photo-input">Cambiar foto</label><input id="profile-photo-input" type="file" accept="image/*" data-file="profile_photo" hidden></div></div>'+
+    field('profileEmail','Correo',{type:'email',value:a.email||'',auto:'email'})+
+    (F.profileEmailCodeSent?field('profileEmailCode','Código enviado al correo nuevo',{mode:'numeric',max:6,ph:'6 dígitos'}):'<small class="muted">Si cambias el correo, te enviaremos un código para confirmarlo.</small>')+
+    field('profilePhone','Celular',{value:a.phone||'',mode:'numeric',max:9,auto:'tel',ph:'9XX XXX XXX'})+
+    '<h3 class="profile-heading">Contacto de emergencia</h3><p class="muted">Le podrás enviar una alerta si activas SOS.</p>'+
+    field('profileEmergName','Nombre del contacto',{value:emerg.name||'',ph:'Nombre y apellido'})+
+    field('profileEmergPhone','Celular del contacto',{value:emerg.phone||'',mode:'numeric',max:9,ph:'9XX XXX XXX'})+
+    '<button class="btn" data-act="saveProfile">Guardar cambios</button></main>';
+};
 LOAD.p_profile = refreshMe;
 SCREENS.p_profile = () => {
   const a = P(); const lv = vLevel('pasajero'); const vs = vStatus('pasajero');
   return top('Perfil', { back:false })+
-  '<main class="scr">'+
-    '<section class="card" style="align-items:center;text-align:center">'+avatarMe(84)+'<div><h2 class="h-sec">'+esc(a.name)+'</h2><small class="muted">'+esc(fmtPhone(a.phone))+' · '+esc(a.email)+'</small></div>'+(vs.st==='approved'?'<span class="bdg ok">'+ic('shield',13)+'Pasajero confiable</span>':vs.st==='pending'?'<span class="bdg gold">Verificación en revisión</span>':'<span class="bdg gold">Verificación '+lv.done+' de '+lv.total+'</span>')+'</section>'+
+  '<main class="scr profile-screen">'+
+    '<section class="card profile-hero">'+avatarMe(72)+'<div class="profile-identity"><h2 class="h-sec">'+esc(a.name)+'</h2><span>'+esc(a.email)+'</span><span>'+esc(fmtPhone(a.phone))+'</span></div>'+(vs.st==='approved'?'<span class="bdg ok">'+ic('shield',13)+'Pasajero confiable</span>':vs.st==='pending'?'<span class="bdg gold">Verificación en revisión</span>':'<span class="bdg gold">Verificación '+lv.done+' de '+lv.total+'</span>')+'</section>'+
+    '<button class="btn line" data-act="nav" data-arg="editProfile">Editar mis datos</button><h3 class="profile-heading">Tu seguridad</h3>'+
     '<button class="card tight" data-act="nav" data-arg="verif" style="text-align:left"><div class="off"><span class="oi">'+ic('shield',22)+'</span><div><b>Verificación de identidad</b><small>DNI ✓ · Correo ✓ · Selfie '+(a.files.selfie?'✓':'pendiente')+' · Foto del DNI '+(a.files.dni_photo?'✓':'pendiente')+'</small></div>'+ic('chev')+'</div></button>'+
     '<button class="card tight" data-act="nav" data-arg="verif" style="text-align:left"><div class="off"><span class="oi">'+ic('users',22)+'</span><div><b>Contacto de emergencia</b><small>'+(a.emerg.name?esc(a.emerg.name)+' · '+esc(a.emerg.phone):'Agrega a alguien de confianza')+'</small></div>'+ic('chev')+'</div></button>'+
+    '<h3 class="profile-heading">Ayuda y cuenta</h3>'+
     '<div class="card tight"><div class="off"><span class="oi">'+ic('card',22)+'</span><div><b>Cómo se paga</b><small>Yape o Plin directo al conductor; él confirma tu asiento</small></div></div></div>'+
     '<button class="card tight" data-act="nav" data-arg="landing" style="text-align:left"><div class="off"><span class="oi">'+ic('info',22)+'</span><div><b>Conoce VIP Ruta Segura</b><small>Cómo funciona, seguridad, flota y preguntas</small></div>'+ic('chev')+'</div></button>'+
+    '<a class="btn line" href="https://wa.me/51972295066?text=Hola%2C%20necesito%20ayuda%20con%20VIP%20Ruta%20Segura" target="_blank" rel="noopener">'+ic('chat')+'Hablar con un asesor por WhatsApp</a><button class="link" data-act="terms">Términos y privacidad</button>'+
     (EDIT.can ? '<button class="btn dark" data-act="editOpen">'+ic('edit')+'Editar textos de la app</button>' : '')+
     '<button class="btn line" data-act="switchRole" data-arg="conductor">'+ic('wheel')+(a.driver?'Cambiar a modo conductor':'Quiero manejar con VIP')+'</button>'+
     '<button class="btn line" data-act="logout">'+ic('logout')+'Cerrar sesión</button>'+
   '</main>';
 };
-
-
 /* =========================================================
    Conductor: panel, publicar/editar, pasajeros, cobros, GPS
    ========================================================= */
@@ -1179,19 +1213,19 @@ SCREENS.d_profile = () => {
   const c = C(); const v = VT[c.veh.type]; const vs = vStatus('conductor');
   const docs = [['DNI', ME.dni], ['Licencia', c.lic.num ? c.lic.num+' · '+c.lic.cat : null], ['SOAT', c.soat.until ? 'Vence '+parseYmd(c.soat.until).toLocaleDateString('es-PE') : null], ['Revisión técnica', c.rt ? 'Vigente' : null], ['Antecedentes', c.ant ? 'Subido' : null], ['Cobro', [c.yape && 'Yape '+fmtPhone(c.yape), c.plin && 'Plin '+fmtPhone(c.plin)].filter(Boolean).join(' · ') || null]];
   return top('Perfil', { back:false })+
-  '<main class="scr">'+
-    '<section class="card" style="align-items:center;text-align:center">'+avatarMe(84)+'<div><h2 class="h-sec">'+esc(ME.name)+'</h2><small class="muted">'+esc(fmtPhone(ME.phone))+' · '+esc(ME.email)+'</small></div>'+verBadge({verified:vs.st==='approved'})+'</section>'+
-    vBanner()+
-    '<section class="card"><h3>Tu vehículo</h3>'+(c.veh.ext?'<img src="'+esc(c.veh.ext)+'" alt="Tu vehículo" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;width:100%">':vehSVG(c.veh.type, c.veh.color))+'<div class="kv"><span>'+esc(c.veh.model||v.label)+'</span><span class="plate">'+esc(c.veh.plate||'—')+'</span></div><small class="muted">'+v.desc+'</small></section>'+
+  '<main class="scr profile-screen">'+
+    '<section class="card profile-hero">'+avatarMe(72)+'<div class="profile-identity"><h2 class="h-sec">'+esc(ME.name)+'</h2><span>'+esc(ME.email)+'</span><span>'+esc(fmtPhone(ME.phone))+'</span></div>'+verBadge({verified:vs.st==='approved'})+'</section>'+
+    '<button class="btn line" data-act="nav" data-arg="editProfile">Editar mis datos</button>'+vBanner()+
+    '<h3 class="profile-heading">Tu actividad</h3>'+
+    '<section class="card profile-vehicle"><div class="profile-vehicle-media">'+(c.veh.ext?'<img src="'+esc(c.veh.ext)+'" alt="Tu vehículo">':vehSVG(c.veh.type, c.veh.color))+'</div><div class="profile-vehicle-info"><h3>Tu vehículo</h3><b>'+esc(c.veh.model||v.label)+'</b><span class="plate">'+esc(c.veh.plate||'—')+'</span><small class="muted">'+v.desc+'</small><button class="btn sm line" data-act="nav" data-arg="verif">Editar vehículo</button></div></section>'+
     '<section class="card"><h3>Documentos</h3>'+docs.map(d => '<div class="kv"><span>'+d[0]+'</span>'+(d[1]?'<b>'+esc(d[1])+' <span style="color:var(--ok)">✓</span></b>':'<span class="bdg gold">Pendiente</span>')+'</div>').join('')+'<button class="btn sm line" data-act="nav" data-arg="verif">Actualizar documentos</button></section>'+
-    '<button class="btn line" data-act="nav" data-arg="d_reviews">'+starI(18)+'Mis reseñas</button>'+
+    '<button class="btn line" data-act="nav" data-arg="d_reviews">'+starI(18)+'Mis reseñas</button><h3 class="profile-heading">Ayuda y cuenta</h3>'+
+    '<a class="btn line" href="https://wa.me/51972295066?text=Hola%2C%20necesito%20ayuda%20con%20VIP%20Ruta%20Segura" target="_blank" rel="noopener">'+ic('chat')+'Hablar con un asesor por WhatsApp</a><button class="link" data-act="terms">Términos y privacidad</button>'+
     (EDIT.can ? '<button class="btn dark" data-act="editOpen">'+ic('edit')+'Editar textos de la app</button>' : '')+
     '<button class="btn line" data-act="switchRole" data-arg="pasajero">'+ic('seat')+'Cambiar a modo pasajero</button>'+
     '<button class="btn line" data-act="logout">'+ic('logout')+'Cerrar sesión</button>'+
   '</main>';
 };
-
-
 /* =========================================================
    Administrador: resumen, revisión de documentos, usuarios, operación
    ========================================================= */
@@ -1278,17 +1312,16 @@ SCREENS.a_ops = () => {
 SCREENS.welcome = () => {
   const accs = ME ? (ME.isAdmin ? ['admin'] : ['pasajero'].concat(ME.driver ? ['conductor'] : [])) : [];
   const names = { pasajero:'Cuenta de pasajero', conductor:'Cuenta de conductor', admin:'Administrador' };
-  return '<div class="onb">'+
+  return '<div class="onb welcome-screen">'+
     '<div class="onb-top">'+logoH(40)+'</div>'+
     '<div class="onb-mid" style="justify-content:flex-start;padding-top:28px"><h2 class="h-hero">¿Qué quieres hacer?</h2>'+
       (ME && ME.isAdmin ? '' : '<button class="choice" data-act="start" data-arg="pasajero"><span class="ci">'+ic('seat',28)+'</span><span><b>Quiero viajar</b><small>Reservo mi asiento</small></span>'+ic('chev',24)+'</button>'+
       '<button class="choice dark" data-act="start" data-arg="conductor"><span class="ci">'+ic('wheel',28)+'</span><span><b>Quiero manejar</b><small>Publico mis viajes</small></span>'+ic('chev',24)+'</button>')+
       accs.map(r => '<button class="choice line" data-act="continueAs" data-arg="'+r+'"><span class="ci">'+avatarMe(44)+'</span><span><b>Seguir como '+esc(firstName(ME.name))+'</b><small>'+names[r]+'</small></span>'+ic('chev',24)+'</button>').join('')+
     '</div>'+
-    '<div class="onb-bot" style="align-items:center">'+(ME ? '' : '<span class="muted">¿Ya tienes cuenta? <button class="link" data-act="start" data-arg="">Ingresar</button></span>')+'<button class="link" data-act="nav" data-arg="landing" style="color:var(--muted)">¿Qué es VIP Ruta Segura?</button></div>'+
+    '<div class="onb-bot" style="align-items:center">'+(ME ? '' : '<span class="muted">¿Ya tienes cuenta? <button class="link" data-act="start" data-arg="">Ingresar</button></span>')+'<div class="actions2"><button class="link" data-act="nav" data-arg="landing" style="color:var(--muted)">¿Qué es VIP Ruta Segura?</button><button class="link" data-act="terms">Términos y privacidad</button></div></div>'+
   '</div>';
 };
-
 /* =========================================================
    Navegación y render (cada pantalla pide sus datos al servidor)
    ========================================================= */
@@ -1305,6 +1338,7 @@ const loadingHTML = s => '<main class="scr"><div class="proc"><div class="spin">
 const errorHTML = c => top('Algo salió mal', { back:stack.length > 1 })+'<main class="scr"><div class="empty">'+ic('wifi',40)+'<h3 class="h-sec">No pudimos cargar esta pantalla</h3><p>'+esc(c.err)+'</p><button class="btn sm" data-act="retry">Reintentar</button></div></main>'+(isTab(c.s) ? navBar(c.s) : '');
 function render(keepScroll){
   const c = cur(); const prev = app.querySelector('.scr'); const st = keepScroll && prev ? prev.scrollTop : 0;
+  if (advisorFab) advisorFab.hidden = false;
   if (!allowed(c.s)){ const r = ME ? (ME.isAdmin ? 'admin' : (S.role === 'conductor' && ME.driver ? 'conductor' : 'pasajero')) : null; stack = [{ s: r ? homeOf(r) : 'welcome' }]; return render(); }
   if (LOAD[c.s] && !c.loaded){
     if (!c.loading){ c.loading = true; runLoad(c); }
@@ -1319,7 +1353,8 @@ function render(keepScroll){
     else { html = errorHTML({ err: renderErr.message }); }
   }
   app.innerHTML = html;
-  const sc = app.querySelector('.scr'); if (sc) sc.scrollTop = st;
+  const header = app.querySelector(':scope > .top'); if (header) header.classList.toggle('live-header',c.s === 'p_live' || c.s === 'd_live');
+  const sc = app.querySelector('.scr'); if (sc){ sc.classList.toggle('live-screen',c.s === 'p_live' || c.s === 'd_live'); sc.scrollTop = st; }
   if (AFTER[c.s]) AFTER[c.s](c.p || {});
   applyTexts(app); renderEditUI();
   renderSide();
@@ -1422,12 +1457,26 @@ async function boardByCode(tid, text){
     silentRefresh(cur(), true);
   }catch(e){ say(e.message, true); toast(esc(e.message),'bad'); }
 }
-
-
 /* =========================================================
    Acciones (todas hablan con el servidor)
    ========================================================= */
 const ACT = {};
+ACT.terms = () => go('terms');
+ACT.loginShowPass = () => { F.loginShowPass = !F.loginShowPass; render(true); };
+ACT.resetStart = () => { F.resetStep = 1; F.resetEmail = F.lemail || ''; go('passwordReset'); };
+ACT.resetShowPass = () => { F.resetShowPass = !F.resetShowPass; render(true); };
+ACT.resetRequest = () => once(async () => {
+  const email = (F.resetEmail || '').trim().toLowerCase();
+  if (!isEmail(email)) return toast('Escribe un correo válido.','bad');
+  await POST('/auth/password-reset/code',{email}); F.resetEmail=email; F.resetStep=2; render(); toast('Si el correo está registrado, recibirás un código en unos minutos.','gold');
+});
+ACT.resetComplete = () => once(async () => {
+  const password=F.resetPass||'', confirm=F.resetConfirm||'';
+  if (!/^\d{6}$/.test(F.resetCode||'')) return toast('Escribe el código de 6 dígitos.','bad');
+  if (password.length<6) return toast('La contraseña debe tener al menos 6 caracteres.','bad');
+  if (password!==confirm) return toast('Las contraseñas no coinciden.','bad');
+  await POST('/auth/password-reset/confirm',{email:F.resetEmail,code:F.resetCode,password}); F={lemail:F.resetEmail}; stack=[{s:'login'}]; render(); toast('Contraseña actualizada. Ingresa con tu nueva contraseña.');
+});
 ACT.back = () => {
   closeSheet();
   if (cur().s === 'reg' && (F.step||1) > 1){ if (F.step === 2 && F.otpSent){ F.otpSent = false; F.otp = ''; } else F.step--; return render(); }
@@ -1435,6 +1484,28 @@ ACT.back = () => {
   else if (ME){ tabTo(homeOf(S.role || 'pasajero')); } else { stack = [{ s:'welcome' }]; render(); }
 };
 ACT.nav = (s) => { if (s === 'verif') return go('verif', { role: S.role === 'conductor' ? 'conductor' : 'pasajero' }); go(s); };
+ACT.saveProfile = () => once(async () => {
+  const phone = (F.profilePhone != null ? F.profilePhone : ME.phone || '').trim();
+  const name = (F.profileEmergName != null ? F.profileEmergName : ME.emerg.name || '').trim();
+  const emergPhone = (F.profileEmergPhone != null ? F.profileEmergPhone : ME.emerg.phone || '').trim();
+  const email = (F.profileEmail != null ? F.profileEmail : ME.email || '').trim().toLowerCase();
+  if (!/^9\d{8}$/.test(phone)) return toast('El celular debe tener 9 dígitos y empezar con 9.','bad');
+  if ((name || emergPhone) && (name.length < 2 || !/^9\d{8}$/.test(emergPhone))) return toast('Completa el nombre y celular del contacto de emergencia.','bad');
+  const body = { phone }; if (name && emergPhone) body.emerg = { name, phone:emergPhone };
+  if (email !== ME.email.toLowerCase()) {
+    if (!isEmail(email)) return toast('Escribe un correo válido.','bad');
+    if (!F.profileEmailCodeSent || F.profileEmailPending !== email) {
+      await POST('/auth/code',{email}); F.profileEmailCodeSent = true; F.profileEmailPending = email; F.profileEmailCode = ''; render(true);
+      return toast('Enviamos un código al correo nuevo. Escríbelo para guardar los cambios.','gold');
+    }
+    if (!/^\d{6}$/.test(F.profileEmailCode||'')) return toast('Escribe el código de 6 dígitos.','bad');
+    const verified = await POST('/auth/verify',{email,code:F.profileEmailCode});
+    body.email = email; body.emailToken = verified.emailToken;
+  }
+  const r = await PUT('/me/profile',body); ME = r.me;
+  F.profilePhone = F.profileEmergName = F.profileEmergPhone = F.profileEmail = F.profileEmailCode = F.profileEmailPending = null; F.profileEmailCodeSent = false;
+  stack.pop(); render(); toast('Perfil actualizado.');
+});
 ACT.tab = (s) => tabTo(s);
 ACT.closeSheet = () => closeSheet();
 ACT.retry = () => reload();
@@ -1450,6 +1521,7 @@ ACT.onbDone = () => { S.seenOnb = true; save(); F = {}; stack = [{ s:'welcome' }
 ACT.regChangeDni = () => { F.dniToken = null; F.name = ''; F.dni = ''; render(); };
 ACT.regChangeEmail = () => { F.otpSent = false; F.otp = ''; render(); };
 ACT.regShowPass = () => { F.showPass = !F.showPass; render(true); };
+document.addEventListener('change', e => { if (e.target && e.target.id === 'f-terms'){ F.termsAccepted = e.target.checked; const b=document.getElementById('btn-next'); if (b) b.disabled=!regStepValid() || !F.termsAccepted; } });
 ACT.regSend = () => once(async () => { await POST('/auth/code', { email:(F.email||'').trim().toLowerCase() }); F.otp = ''; render(true); toast('Te enviamos otro código a tu correo.','gold'); });
 ACT.regNext = () => once(async () => {
   if (!regStepValid()) return;
@@ -1465,7 +1537,7 @@ ACT.regNext = () => once(async () => {
   }
   if (st === 3){ F.step = 4; return render(); }
   const rem = document.getElementById('f-rem'); const remember = rem ? rem.checked : true;
-  const r = await POST('/auth/register', { dniToken:F.dniToken, emailToken:F.emailToken, phone:F.phone, password:F.pass, role:F.role, remember });
+  const r = await POST('/auth/register', { dniToken:F.dniToken, emailToken:F.emailToken, phone:F.phone, password:F.pass, role:F.role, remember, termsAccepted:!!F.termsAccepted });
   ME = r.me; S.role = F.role; save(); F = {}; stack = [{ s:'ready' }]; render();
 });
 ACT.driverDocs = () => { stack = [{ s:'d_home' }, { s:'verif', p:{ role:'conductor' } }]; render(); };
@@ -1713,7 +1785,6 @@ ACT.otab = (tab) => { F.otab = tab; reload(); };
 ACT.pstat = (k) => { F.pstat = k; reload(); };
 ACT.adminCancelTrip = (id) => reasonSheet('¿Cancelar este viaje?', 'Se avisa por correo a los pasajeros con reserva.', 'Cancelar viaje', v => once(async () => { await POST('/admin/trips/'+encodeURIComponent(id)+'/cancel', { reason:v }); toast('Viaje cancelado.','gold'); await refreshCur(); }));
 ACT.resolveInc = (id) => once(async () => { await POST('/admin/incidents/'+encodeURIComponent(id)+'/resolve'); toast('Incidente resuelto.'); await refreshCur(); });
-
 /* atajos del panel lateral de escritorio */
 ACT.jump = (go_) => {
   closeSheet();
@@ -1886,7 +1957,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target; const k = el.dataset && el.dataset.f; if (!k) return;
   let v = el.value;
-  if (['phone','otp','dni','ephone','yape','plin'].indexOf(k) >= 0){ v = v.replace(/\D/g,''); if (v !== el.value) el.value = v; }
+  if (['phone','otp','dni','ephone','yape','plin','profilePhone','profileEmergPhone','profileEmailCode'].indexOf(k) >= 0){ v = v.replace(/\D/g,''); if (v !== el.value) el.value = v; }
   if (k === 'opno'){ v = v.replace(/[^A-Za-z0-9-]/g,''); if (v !== el.value) el.value = v; }
   F[k] = v;
   const s = cur().s;
@@ -1968,17 +2039,19 @@ window.addEventListener('error', e => { if (!e.message || /ResizeObserver|Script
    ========================================================= */
 stack = [{ s:'splash' }]; render();
 (async () => {
+  const googleResult = new URLSearchParams(location.search).get('google');
+  if (googleResult === 'unavailable' || googleResult === 'error') { F.googleUnavailable = googleResult === 'unavailable'; F.googleError = googleResult === 'error'; S.seenOnb = true; history.replaceState(null,'',location.pathname); }
   const t0 = Date.now(); let r = null, bootErr = null;
   try{ r = await GET('/me'); }catch(e){ bootErr = e; }
   ME = r && r.me ? r.me : null;
-  
+
   if (ME){
     if (ME.isAdmin) S.role = 'admin';
     else if (S.role === 'admin' || !S.role || (S.role === 'conductor' && !ME.driver)) S.role = ME.driver && !S.role ? null : 'pasajero';
     save();
     stack = [{ s: S.role ? homeOf(S.role) : 'welcome' }];
   } else {
-    stack = [{ s: S.seenOnb ? 'welcome' : 'onb' }];
+    stack = [{ s: googleResult ? 'login' : (S.seenOnb ? 'welcome' : 'onb') }];
     if (r && r.blocked !== undefined) setTimeout(() => toast('Tu cuenta está bloqueada. Contacta a la central VIP.'+(r.blocked ? ' Motivo: '+esc(r.blocked) : ''),'bad'), 300);
   }
   render();
