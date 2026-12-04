@@ -651,6 +651,7 @@ small{font-size:12.5px}
   #app>.scr.verification{display:grid!important;grid-template-columns:repeat(2,minmax(0,600px));justify-content:center;align-content:start;align-items:start;gap:16px 24px;padding-inline:24px}
   #app>.scr.verification>*{width:100%;max-width:none!important;min-width:0;grid-column:auto}
   #app>.scr.verification>.card,#app>.scr.verification>.note,#app>.scr.verification>.btn,#app>.scr.verification>.hint{grid-column:1/-1}
+  #app>.scr.manifest>*{align-self:center}
   #app>.top.profile-header{padding-inline:max(24px,calc((100% - 824px)/2))}
   #app>.scr.profile-screen{display:grid!important;grid-template-columns:repeat(2,minmax(0,400px));justify-content:center;align-content:start;align-items:stretch;gap:16px 24px;padding-inline:24px}
   #app>.scr.profile-screen>*{width:100%;max-width:none!important;min-width:0;grid-column:auto}
