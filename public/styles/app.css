@@ -648,10 +648,12 @@ small{font-size:12.5px}
   #app>.scr:not(.live-screen)>*{width:100%;max-width:600px!important;min-width:0}
   #app>.scr:not(.live-screen)>.link{width:auto;align-self:center!important}
   #app>.scr.profile-edit{padding-inline:max(24px,calc((100% - 600px)/2))}
-  #app>.scr.verification>*{max-width:1280px!important}
+  #app>.scr.verification{display:grid!important;grid-template-columns:repeat(2,minmax(0,600px));justify-content:center;align-content:start;align-items:start;gap:16px 24px;padding-inline:24px}
+  #app>.scr.verification>*{width:100%;max-width:none!important;min-width:0;grid-column:auto}
+  #app>.scr.verification>.card,#app>.scr.verification>.note,#app>.scr.verification>.btn,#app>.scr.verification>.hint{grid-column:1/-1}
   #app>.top.profile-header{padding-inline:max(24px,calc((100% - 824px)/2))}
   #app>.scr.profile-screen{display:grid!important;grid-template-columns:repeat(2,minmax(0,400px));justify-content:center;align-content:start;align-items:stretch;gap:16px 24px;padding-inline:24px}
-  #app>.scr.profile-screen>*{width:100%;max-width:none!important;min-width:0}
+  #app>.scr.profile-screen>*{width:100%;max-width:none!important;min-width:0;grid-column:auto}
   #app>.scr.profile-screen>.profile-hero,#app>.scr.profile-screen>.profile-heading,#app>.scr.profile-screen>[data-arg="editProfile"],#app>.scr.profile-screen>[data-arg="verif"]{grid-column:1/-1}
   #app>.scr.profile-screen>.profile-heading{margin:10px 2px 0}
   #app>.scr.profile-screen>.link{width:auto;justify-self:center;align-self:center!important}
