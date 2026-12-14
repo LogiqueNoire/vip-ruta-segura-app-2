@@ -239,3 +239,63 @@ create trigger sheets_sync_incidents after insert or update or delete on inciden
 drop trigger if exists sheets_sync_live_locations on live_locations;
 create trigger sheets_sync_live_locations after insert or update or delete on live_locations
   for each statement execute function mark_sheets_sync_dirty();
+
+-- Copias para Make. Se encolan dentro de la misma transacción que crea cada registro.
+-- Make es opcional: una caída o falta de créditos nunca bloquea la operación principal.
+create table if not exists make_outbox (
+  id bigserial primary key,
+  entity text not null,
+  entity_id text not null,
+  action text not null default 'created',
+  payload jsonb not null,
+  attempts int not null default 0,
+  next_attempt_at timestamptz not null default now(),
+  locked_until timestamptz,
+  delivered_at timestamptz,
+  last_error text,
+  created_at timestamptz not null default now()
+);
+create index if not exists make_outbox_pending_idx on make_outbox (next_attempt_at, id)
+  where delivered_at is null;
+
+create or replace function enqueue_make_creation() returns trigger
+language plpgsql as $$
+declare
+  record_data jsonb;
+  record_id text;
+begin
+  if tg_table_name = 'files' then
+    record_data := jsonb_build_object('id', new.id, 'owner_id', new.owner_id,
+      'kind', new.kind, 'mime', new.mime, 'created_at', new.created_at);
+  else
+    record_data := to_jsonb(new) - 'pass_hash';
+  end if;
+  record_id := coalesce(record_data->>'id', record_data->>'user_id', record_data->>'trip_id');
+  insert into make_outbox (entity, entity_id, payload)
+  values (tg_table_name, record_id,
+    jsonb_build_object('source', 'vip-ruta-segura', 'entity', tg_table_name,
+      'entity_id', record_id, 'action', 'created', 'data', record_data));
+  return new;
+end;
+$$;
+
+drop trigger if exists make_created_users on users;
+create trigger make_created_users after insert on users for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_driver_profiles on driver_profiles;
+create trigger make_created_driver_profiles after insert on driver_profiles for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_files on files;
+create trigger make_created_files after insert on files for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_trips on trips;
+create trigger make_created_trips after insert on trips for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_bookings on bookings;
+create trigger make_created_bookings after insert on bookings for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_booking_seats on booking_seats;
+create trigger make_created_booking_seats after insert on booking_seats for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_payments on payments;
+create trigger make_created_payments after insert on payments for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_reviews on reviews;
+create trigger make_created_reviews after insert on reviews for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_incidents on incidents;
+create trigger make_created_incidents after insert on incidents for each row execute function enqueue_make_creation();
+drop trigger if exists make_created_live_locations on live_locations;
+create trigger make_created_live_locations after insert on live_locations for each row execute function enqueue_make_creation();

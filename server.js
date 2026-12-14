@@ -9,6 +9,7 @@ const { verifyPassword } = require('./password-utils');
 const { q, tx, migrate, pool } = require('./db');
 const { sendMail, lookupDni, esc, MAIL_OK } = require('./services');
 const sheetsSync = require('./sheets-sync');
+const makeSync = require('./make-sync');
 const { buscarUsuarioPorId, buscarUsuarioPorCorreo, buscarViajePorId, leerTabla, leerAsientosViaje, listarViajes, listarResenasConductor, listarIncidentesPanel, estadoAsientosDesdeFilas } = require('./sheets-store');
 
 const PROD = process.env.NODE_ENV === 'production';
@@ -358,7 +359,8 @@ app.get('/health', A(async (req, res) => {
   await q('select 1');
   const sync = (await q('select revision, synced_revision from sheets_sync_state where id = 1')).rows[0];
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, mail: MAIL_OK, sheets: { configured: sheetsSync.isConfigured(), pending: !!sync && sync.revision !== sync.synced_revision } });
+  res.json({ ok: true, mail: MAIL_OK, sheets: { configured: sheetsSync.isConfigured(), pending: !!sync && sync.revision !== sync.synced_revision },
+    make: { configured: makeSync.isConfigured(), pending: await makeSync.pendingCount() } });
 }));
 app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.use('/api', A(async (req, res, next) => { await lazyJobs(); next(); }));
@@ -1387,6 +1389,13 @@ async function main() {
     setInterval(sync, 15000).unref();
   } else {
     console.warn('[sheets] Configura SHEETS_SERVICE_ACCOUNT_EMAIL y SHEETS_PRIVATE_KEY para sincronizar con Google Sheets.');
+  }
+  if (makeSync.isConfigured()) {
+    const mirror = () => makeSync.syncPending().catch(e => console.error('[make] reintento pendiente:', e.message));
+    mirror();
+    setInterval(mirror, 5000).unref();
+  } else {
+    console.warn('[make] Configura MAKE_WEBHOOK_URL para enviar las copias pendientes a Make.');
   }
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log('VIP Ruta Segura en ' + APP_URL + ' (puerto ' + port + ')'));

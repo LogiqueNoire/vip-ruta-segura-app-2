@@ -75,6 +75,12 @@ Neon sigue siendo la base principal. El servidor refleja directamente en Sheets 
 
 Los cambios se reflejan normalmente en unos segundos. Revisa los logs del servidor si falta alguna variable, permiso o pestaña.
 
+### Copia de creaciones en Make
+
+Neon y el código de la aplicación siguen operando aunque Make no tenga créditos. Configura `MAKE_WEBHOOK_URL` con la URL HTTPS de un **Custom webhook** de Make en el servidor local y en el hosting. Cada cuenta, perfil de conductor, viaje, reserva, asiento, pago, reseña, incidente, ubicación inicial y archivo nuevo genera un evento en `make_outbox` dentro de la misma transacción que guarda el registro. Para los archivos se envían metadatos, sin el contenido binario; tampoco se envían contraseñas ni códigos de un solo uso.
+
+El servidor envía los eventos pendientes a Make cada 5 segundos. Si el webhook falla, quedan en Neon y se reintentan con espera creciente; ante respuestas 402 o 429 se espera al menos una hora para evitar gastar más solicitudes. Cada mensaje incluye `event_id`, `entity`, `entity_id`, `action`, `occurred_at` y `data`. Usa `event_id` en el escenario de Make para evitar duplicados si un envío se repite. `/health` muestra `make.configured` y cuántos eventos están en `make.pending`. El webhook debe responder con un código 2xx para marcar el evento como entregado.
+
 ### Correo con la API de Gmail (necesario en Render gratis)
 
 Render gratis bloquea los puertos SMTP, así que la contraseña de aplicación no funciona allí. La API de Gmail va por HTTPS y es gratis (unos 500 correos al día).
