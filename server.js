@@ -359,7 +359,7 @@ app.get('/health', A(async (req, res) => {
   await q('select 1');
   const sync = (await q('select revision, synced_revision from sheets_sync_state where id = 1')).rows[0];
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, mail: MAIL_OK, sheets: { configured: sheetsSync.isConfigured(), pending: !!sync && sync.revision !== sync.synced_revision },
+  res.json({ ok: true, mail: MAIL_OK, sheets: { configured: sheetsSync.isConfigured(), writer: makeSync.isConfigured() ? 'make' : 'direct', pending: !makeSync.isConfigured() && !!sync && sync.revision !== sync.synced_revision },
     make: { configured: makeSync.isConfigured(), pending: await makeSync.pendingCount() } });
 }));
 app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
@@ -1383,11 +1383,11 @@ async function main() {
   await seedAdmin();
   await runJobs();
   setInterval(() => runJobs().catch(e => console.error('[jobs]', e.message)), 30000).unref();
-  if (sheetsSync.isConfigured()) {
+  if (sheetsSync.isConfigured() && !makeSync.isConfigured()) {
     const sync = () => sheetsSync.syncIfNeeded().catch(e => console.error('[sheets] sync failed:', e.message));
     sync();
     setInterval(sync, 15000).unref();
-  } else {
+  } else if (!makeSync.isConfigured()) {
     console.warn('[sheets] Configura SHEETS_SERVICE_ACCOUNT_EMAIL y SHEETS_PRIVATE_KEY para sincronizar con Google Sheets.');
   }
   if (makeSync.isConfigured()) {

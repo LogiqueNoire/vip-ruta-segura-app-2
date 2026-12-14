@@ -263,18 +263,19 @@ language plpgsql as $$
 declare
   record_data jsonb;
   record_id text;
+  sheet_name text;
 begin
-  if tg_table_name = 'files' then
-    record_data := jsonb_build_object('id', new.id, 'owner_id', new.owner_id,
-      'kind', new.kind, 'mime', new.mime, 'created_at', new.created_at);
-  else
-    record_data := to_jsonb(new) - 'pass_hash';
-  end if;
+  record_data := to_jsonb(new) - 'pass_hash';
   record_id := coalesce(record_data->>'id', record_data->>'user_id', record_data->>'trip_id');
+  sheet_name := case tg_table_name
+    when 'reviews' then 'resenas'
+    when 'live_locations' then 'ubicaciones_en_vivo'
+    else tg_table_name end;
   insert into make_outbox (entity, entity_id, payload)
   values (tg_table_name, record_id,
-    jsonb_build_object('source', 'vip-ruta-segura', 'entity', tg_table_name,
-      'entity_id', record_id, 'action', 'created', 'data', record_data));
+    record_data || jsonb_build_object('source', 'vip-ruta-segura',
+      'operacion', 'crear', 'tabla', sheet_name,
+      'id', record_id, 'request_id', record_id));
   return new;
 end;
 $$;
@@ -282,9 +283,7 @@ $$;
 drop trigger if exists make_created_users on users;
 create trigger make_created_users after insert on users for each row execute function enqueue_make_creation();
 drop trigger if exists make_created_driver_profiles on driver_profiles;
-create trigger make_created_driver_profiles after insert on driver_profiles for each row execute function enqueue_make_creation();
 drop trigger if exists make_created_files on files;
-create trigger make_created_files after insert on files for each row execute function enqueue_make_creation();
 drop trigger if exists make_created_trips on trips;
 create trigger make_created_trips after insert on trips for each row execute function enqueue_make_creation();
 drop trigger if exists make_created_bookings on bookings;
