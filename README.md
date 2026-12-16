@@ -83,6 +83,10 @@ El servidor envía los eventos pendientes a Make cada 5 segundos. Si el webhook 
 
 El blueprint original de «Creaciones Google Sheets» solo llena la primera columna de `ubicaciones_en_vivo`. Importa `Creaciones Google Sheets.corregido.blueprint.json` en Make para copiar también latitud, longitud, velocidad y fecha. Al importar, comprueba la conexión de Google Sheets y el webhook; configura `MAKE_WEBHOOK_URL` con la URL del escenario activo. El escenario añade filas sin comprobar `event_id`, por lo que un reintento tras una respuesta perdida puede crear una fila duplicada.
 
+### Cobros con PayPal
+
+Los pagos por Yape y Plin siguen llegando directamente al conductor y requieren que confirme el comprobante. PayPal cobra a la cuenta de VIP Ruta Segura y confirma el asiento al completarse el cobro. Configura `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE` (`sandbox` o `live`) y `PAYPAL_PEN_PER_USD` en el servidor. El total en soles se convierte a USD con esa tasa antes de crear la orden; el servidor fija y valida el importe de la reserva al capturar. Sin las cuatro variables, PayPal no aparece en la pantalla de pago. En viajes cancelados, la devolución de un cobro PayPal se gestiona desde la cuenta PayPal de VIP Ruta Segura.
+
 ### Correo con la API de Gmail (necesario en Render gratis)
 
 Render gratis bloquea los puertos SMTP, así que la contraseña de aplicación no funciona allí. La API de Gmail va por HTTPS y es gratis (unos 500 correos al día).

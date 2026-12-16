@@ -147,7 +147,7 @@ function paxRow(t, s, finished, rows){
   else acts = '<div class="acts" style="align-items:center;flex-wrap:wrap"><button class="btn xs ok" data-act="board" data-arg="'+esc(t.id)+'|'+s.seat+'">'+ic('check',15)+'Abordó</button><span class="bdg gold">'+(waitInfo(t).el < 0 ? 'Por llegar' : 'Si no llega en '+Math.max(1,Math.ceil(WAIT_MIN - waitInfo(t).el))+' min, pierde el asiento')+'</span></div>';
   return '<div class="pax">'+av+'<div><div class="ph"><b>'+esc(s.name)+'</b><span class="seatno">Asiento '+s.seat+'</span></div>'+
     '<div class="meta"><span class="bdg ok">'+ic('check',11)+'DNI</span>'+(s.trusted?'<span class="bdg ok">'+ic('check',11)+'Pasajero confiable</span>':'')+'<span class="bdg mute">'+starI(11)+' '+(s.rating==null?'Nuevo':Number(s.rating).toFixed(1))+'</span>'+(s.phone?'<a class="bdg info" href="tel:'+esc(s.phone)+'">'+ic('phone',11)+fmtPhone(s.phone)+'</a>':'')+'</div>'+
-    '<div class="meta"><span class="bdg '+(s.state==='pending'?'gold':'info')+'">'+ic('money',12)+(s.method==='plin'?'Plin':'Yape')+' · '+(s.state==='pending'?'Por confirmar'+(lead?' '+soles(s.amount||0)+(mates.length>1?' ('+mates.length+' asientos)':''):''):'Pagado')+'</span><span class="bdg mute mono">'+esc(s.code)+'</span></div>'+acts+'</div></div>';
+    '<div class="meta"><span class="bdg '+(s.state==='pending'?'gold':'info')+'">'+ic('money',12)+(s.method==='paypal'?'PayPal':s.method==='plin'?'Plin':'Yape')+' · '+(s.state==='pending'?'Por confirmar'+(lead?' '+soles(s.amount||0)+(mates.length>1?' ('+mates.length+' asientos)':''):''):'Pagado')+'</span><span class="bdg mute mono">'+esc(s.code)+'</span></div>'+acts+'</div></div>';
 }
 
 /* ---------- en ruta: el GPS es el del celular del conductor */

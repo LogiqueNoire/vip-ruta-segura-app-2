@@ -259,7 +259,8 @@ small{font-size:12.5px}
 .fl .pr small{display:block;font-weight:600;color:var(--muted)}
 .pay-logos{display:flex;gap:8px;flex-wrap:wrap}
 .pm{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:14px}
-.pm i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.pm img{width:52px;height:28px;object-fit:contain}
+.pm img[alt="Plin"]{width:29px;height:29px}
 .quote{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;width:270px}
 .quote q{font-size:14px;font-weight:600;line-height:1.4}
 .quote .src{font-size:12px;color:var(--muted);font-weight:700}
@@ -413,10 +414,21 @@ small{font-size:12.5px}
 .occbar .ob i{height:100%}
 
 /* ---------- pago */
-.methods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.meth{border:2px solid var(--line);border-radius:16px;background:var(--surface);min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:14px;padding:8px}
-.meth i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;font-style:normal;font-family:var(--f-display);font-stretch:115%;font-weight:900;font-size:13px}
-.meth[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 3px var(--gold)}
+.methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.meth{border:1.5px solid var(--line);border-radius:17px;background:var(--surface);min-height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:13px;padding:10px 6px;box-shadow:0 2px 6px rgba(16,34,57,.035);transition:border-color .15s,box-shadow .15s,transform .15s}
+.meth:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(16,34,57,.1)}
+.meth:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.meth img{width:90px;height:42px;object-fit:contain;display:block}
+.meth-plin img{width:43px;height:43px}
+.meth-paypal img{width:95px;height:38px}
+.meth[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 8px 20px rgba(16,34,57,.1)}
+.paypal-checkout{display:flex;flex-direction:column;gap:12px}
+.paypal-summary{display:flex;gap:14px;align-items:center}
+.paypal-summary img{width:94px;height:34px;object-fit:contain}
+.paypal-summary b,.paypal-summary small{display:block}
+.paypal-summary small{color:var(--ink2);font-size:12px;line-height:1.5;margin-top:3px}
+#paypal-buttons{min-height:48px;position:relative;z-index:1}
+#paypal-error{color:var(--bad);font-weight:700}
 .cardviz{border-radius:18px;padding:16px;background:linear-gradient(135deg,#1D2A5C,#2E4AA8);color:#fff;display:flex;flex-direction:column;gap:14px;font-family:var(--f-mono)}
 .cardviz .num{font-size:18px;letter-spacing:.12em}
 .cardviz .r{display:flex;justify-content:space-between;font-size:12px;opacity:.9}

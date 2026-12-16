@@ -48,7 +48,7 @@ SCREENS.landing = () => {
      ['auto','camioneta','minivan'].map(k => '<div class="fl">'+vehSVG(k, k==='auto'?'#B9C4D2':k==='camioneta'?'#3A3F48':'#ECEEF1')+'<div><b>'+VT[k].label+'</b><small>'+VT[k].desc+'</small></div><div class="pr"><small>aprox.</small>'+soles(VT[k].price)+'</div></div>').join('')+
    '</div></section>'+
    '<section><p class="eb">Promociones</p><h3 class="h-sec">Paga menos si planificas</h3><div class="hscroll">'+promoCards(ns)+'</div></section>'+
-   '<section><p class="eb">Pagos</p><h3 class="h-sec">Paga como ya pagas todos los días</h3><div class="pay-logos"><span class="pm"><i style="background:#742284"></i>Yape</span><span class="pm"><i style="background:#00A5B5"></i>Plin</span></div><p class="hint">Pagas directo al Yape o Plin del conductor y él confirma tu pago: tu asiento queda bloqueado para nadie más.</p></section>'+
+   '<section><p class="eb">Pagos</p><h3 class="h-sec">Paga como ya pagas todos los días</h3><div class="pay-logos"><span class="pm"><img src="assets/payments/yape.png" alt="Yape"></span><span class="pm"><img src="assets/payments/plin.png" alt="Plin"></span></div><p class="hint">Pagas directo al Yape o Plin del conductor y él confirma tu pago: tu asiento queda bloqueado para nadie más.</p></section>'+
    '<section><p class="eb">Oficinas</p><h3 class="h-sec">Sales y llegas a una oficina, no a la pista</h3>'+
      ['tru','chi'].map(k => '<div class="card tight"><div class="off"><span class="oi">'+ic('pin',22)+'</span><div><b>'+OFF[k].name+'</b><small>'+OFF[k].addr+'</small></div><a class="btn xs line" href="'+mapsLink(k)+'" target="_blank" rel="noopener">Cómo llegar</a></div></div>').join('')+
    '</section>'+

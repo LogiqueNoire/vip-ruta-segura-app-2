@@ -144,7 +144,7 @@ create index if not exists booking_seats_booking_idx on booking_seats (booking_i
 create table if not exists payments (
   id              bigserial primary key,
   booking_id      bigint not null unique references bookings(id) on delete cascade,
-  method          text not null check (method in ('yape','plin')),
+  method          text not null check (method in ('yape','plin','paypal')),
   amount          numeric(8,2) not null,
   operation_no    text not null,
   capture_file_id bigint,
@@ -155,6 +155,26 @@ create table if not exists payments (
   created_at      timestamptz not null default now()
 );
 create index if not exists payments_status_idx on payments (status, created_at desc);
+-- La restricción antigua se reemplaza una sola vez al migrar bases existentes.
+do $$ begin
+  if not exists (
+    select 1 from pg_constraint where conrelid = 'payments'::regclass
+      and conname = 'payments_method_check' and pg_get_constraintdef(oid) like '%paypal%'
+  ) then
+    alter table payments drop constraint if exists payments_method_check;
+    alter table payments add constraint payments_method_check check (method in ('yape','plin','paypal'));
+  end if;
+end $$;
+
+create table if not exists paypal_orders (
+  booking_id bigint primary key references bookings(id) on delete cascade,
+  order_id text not null unique,
+  pen_total numeric(8,2) not null,
+  usd_amount numeric(8,2) not null,
+  pen_per_usd numeric(12,6) not null,
+  capture_id text unique,
+  created_at timestamptz not null default now()
+);
 
 create table if not exists reviews (
   id            bigserial primary key,

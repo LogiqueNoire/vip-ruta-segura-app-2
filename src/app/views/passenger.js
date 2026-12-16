@@ -179,11 +179,12 @@ SCREENS.p_seats = (p) => {
   '<div class="bar"><div class="tot"><small>'+(sel ? 'Asiento'+(sel>1?'s':'')+' '+si.holding.slice().sort((a,b)=>a-b).join(', ')+(ht.pr?' · '+ht.pr.name+' −'+ht.pr.pct+'%':'') : 'Elige un asiento')+'</small><b>'+soles(ht.total)+'</b></div><button class="btn" data-act="toPay" '+(sel?'':'disabled')+'>Ir a pagar '+ic('chev',20)+'</button></div>';
 };
 
-/* ---------- pago manual: Yape o Plin directo al conductor */
+/* ---------- pago: Yape/Plin al conductor o PayPal en línea ---------- */
 LOAD.p_pay = async () => {
   const t = trip(hold.tripId); if (!t) return null;
   const selected = hold.seats.slice(), until = hold.until, bookingId = hold.bookingId;
   const r = await loadTripFull(t.id);
+  try { DB_.paypal = await GET('/paypal/config'); } catch (_) { DB_.paypal = { enabled:false }; }
   if (selected.length && !seatInfo(r.trip).holding.length) {
     const state = seatInfo(r.trip), occupied = new Set(state.occupied);
     selected.forEach(seat => occupied.add(seat));
@@ -193,14 +194,15 @@ LOAD.p_pay = async () => {
   }
   syncHold(r.trip); return r;
 };
-function payMethods(t){ const p = DB_.pay[t.id] || {}; return ['yape','plin'].filter(m => p[m]); }
+function payMethods(t){ const p = DB_.pay[t.id] || {}; const methods = ['yape','plin'].filter(m => p[m]); if (DB_.paypal?.enabled) methods.push('paypal'); return methods; }
 const fmtPhone = s => String(s||'').replace(/(\d{3})(\d{3})(\d{3})/,'$1 $2 $3');
 SCREENS.p_pay = () => {
   const t = trip(hold.tripId); const si = t ? seatInfo(t) : null;
   if (!t || !si.holding.length) return top('Pago')+'<main class="scr"><div class="empty"><h3 class="h-sec">Tu reserva expiró</h3><p>Vuelve a elegir tu asiento.</p><button class="btn sm" data-act="back">Volver</button></div></main>';
   const d = driverFor(t); const ms = payMethods(t); const m = ms.indexOf(F.method) >= 0 ? F.method : ms[0]; F.method = m;
   const ht = holdTotal(t, si.holding.length); const num = (DB_.pay[t.id] || {})[m];
-  const label = m === 'yape' ? 'Yape' : 'Plin';
+  const label = m === 'yape' ? 'Yape' : m === 'plin' ? 'Plin' : 'PayPal';
+  const manual = m !== 'paypal';
   return top('Pago', { sub: 'Paso final' })+
   '<main class="scr">'+
     '<section class="card tight"><div class="off">'+avatarOf(d,40)+'<div><b>'+OFF[t.from].city+' → '+OFF[t.to].city+'</b><small>'+dateLong(t.date)+' · '+t.time+' · '+esc(d.model)+' <span class="plate">'+esc(d.plate)+'</span></small></div></div><div class="divider"></div>'+
@@ -209,18 +211,52 @@ SCREENS.p_pay = () => {
       '<div class="kv" style="font-size:16px"><span style="color:var(--ink);font-weight:800">Total a pagar</span><b style="font-size:18px">'+soles(ht.total)+'</b></div>'+
       '<span class="holdchip" style="align-self:flex-start">'+ic('clock',15)+'Asiento guardado por <b data-hold class="tab">'+mmss(hold.until-Date.now())+'</b></span>'+
     '</section>'+
-    (ms.length ? '<div class="lbl">¿Con qué le pagas?</div><div class="methods" role="group" aria-label="Método de pago">'+ms.map(x => '<button class="meth" data-act="method" data-arg="'+x+'" aria-pressed="'+(m===x)+'"><i style="background:'+(x==='yape'?'#742284':'#00A5B5')+'">'+(x==='yape'?'Y':'P')+'</i>'+(x==='yape'?'Yape':'Plin')+'</button>').join('')+'</div>'+
-      '<section class="card"><ol class="steps" style="margin:0"><li><div><b>Paga '+soles(ht.total)+' por '+label+'</b><span>Al número <b class="mono">'+fmtPhone(num)+'</b> a nombre de <b>'+esc(shortName(d.name))+'</b>.</span></div></li><li><div><b>Guarda tu comprobante</b><span>Anota el número de operación y toma una captura.</span></div></li><li><div><b>Súbelo aquí</b><span>El conductor revisa que le llegó y confirma tu asiento.</span></div></li></ol>'+
+    (ms.length ? '<div class="lbl">Elige cómo pagar</div><div class="methods" role="group" aria-label="Método de pago">'+ms.map(x => '<button class="meth meth-'+x+'" data-act="method" data-arg="'+x+'" aria-pressed="'+(m===x)+'"><img src="assets/payments/'+x+(x==='paypal'?'.svg':'.png')+'" alt="" aria-hidden="true"><span>'+({yape:'Yape',plin:'Plin',paypal:'PayPal'}[x])+'</span></button>').join('')+'</div>'+
+      (manual ? '<section class="card"><ol class="steps" style="margin:0"><li><div><b>Paga '+soles(ht.total)+' por '+label+'</b><span>Al número <b class="mono">'+fmtPhone(num)+'</b> a nombre de <b>'+esc(shortName(d.name))+'</b>.</span></div></li><li><div><b>Guarda tu comprobante</b><span>Anota el número de operación y toma una captura.</span></div></li><li><div><b>Súbelo aquí</b><span>El conductor revisa que le llegó y confirma tu asiento.</span></div></li></ol>'+
       '<button class="btn sm line" data-act="copyNum" data-arg="'+num+'">'+ic('copy',16)+'Copiar número</button></section>'+
       '<section class="card">'+field('opno','Número de operación',{ph:'Ej. 12345678', max:20, value:F.opno})+uplBox('capture','Captura de tu pago','Foto o captura del comprobante', F.capture, 'camera')+'</section>' :
-      '<div class="note bad">'+ic('alert',18)+'<span>Este conductor aún no configuró dónde recibir pagos. Elige otro viaje o inténtalo más tarde.</span></div>')+
+      '<section class="card paypal-checkout"><div class="paypal-summary"><img src="assets/payments/paypal.svg" alt="PayPal"><div><b>Cobro seguro con PayPal</b><small>Se cobrará aproximadamente USD '+(ht.total/DB_.paypal.penPerUsd).toFixed(2)+' · Tipo de cambio: S/ '+Number(DB_.paypal.penPerUsd).toFixed(3)+' por USD</small></div></div><p class="hint">El cobro lo recibe VIP Ruta Segura. El asiento se confirma automáticamente al completar el pago.</p><div id="paypal-buttons" aria-live="polite"></div><p id="paypal-error" class="hint" hidden></p></section>') :
+      '<div class="note bad">'+ic('alert',18)+'<span>Este conductor aún no configuró Yape o Plin y PayPal no está disponible. Elige otro viaje o inténtalo más tarde.</span></div>')+
     (!hold.bookingId ? '<div class="note info">'+ic('info',18)+'<span>Make aceptó la petición, pero aún no confirmó una reserva. Puedes revisar el pago; el envío del comprobante se habilitará cuando exista una reserva confirmada.</span></div>' : '')+
-    '<div class="note info">'+ic('lock',18)+'<span>El pago va directo al conductor. Tu asiento queda <b>por confirmar</b> hasta que él lo apruebe; recibirás un correo cuando esté listo.</span></div>'+
+    (manual && ms.length ? '<div class="note info">'+ic('lock',18)+'<span>El pago va directo al conductor. Tu asiento queda <b>por confirmar</b> hasta que él lo apruebe; recibirás un correo cuando esté listo.</span></div>' : '')+
   '</main>'+
-  '<div class="bar"><div class="tot"><small>Total</small><b>'+soles(ht.total)+'</b></div><button class="btn" id="btn-pay" data-act="pay" '+(payValid()&&hold.bookingId?'':'disabled')+'>Ya pagué · enviar comprobante</button></div>';
+  (manual && ms.length ? '<div class="bar"><div class="tot"><small>Total</small><b>'+soles(ht.total)+'</b></div><button class="btn" id="btn-pay" data-act="pay" '+(payValid()&&hold.bookingId?'':'disabled')+'>Ya pagué · enviar comprobante</button></div>' : '');
 };
 function payValid(){ return /^[A-Za-z0-9-]{5,20}$/.test((F.opno||'').trim()) && !!F.capture; }
-AFTER.p_pay = () => { const b = document.getElementById('btn-pay'); if (b) b.disabled = !payValid() || !hold.bookingId; };
+let paypalSdkPromise;
+function loadPaypalSdk(){
+  if (window.paypal) return Promise.resolve(window.paypal);
+  if (!paypalSdkPromise) paypalSdkPromise = new Promise((resolve,reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://www.paypal.com/sdk/js?client-id='+encodeURIComponent(DB_.paypal.clientId)+'&currency=USD&intent=capture&locale=es_PE&components=buttons';
+    script.onload = () => window.paypal ? resolve(window.paypal) : reject(new Error('PayPal no cargó.'));
+    script.onerror = () => reject(new Error('No se pudo conectar con PayPal.'));
+    document.head.appendChild(script);
+  }).catch(e => { paypalSdkPromise = null; throw e; });
+  return paypalSdkPromise;
+}
+AFTER.p_pay = () => {
+  const b = document.getElementById('btn-pay'); if (b) b.disabled = !payValid() || !hold.bookingId;
+  const box = document.getElementById('paypal-buttons'); if (!box) return;
+  const showError = e => { const el = document.getElementById('paypal-error'); if (el){ el.hidden=false; el.textContent=e?.message || 'No se pudo completar el pago. Inténtalo de nuevo.'; } };
+  if (!hold.bookingId) return showError(new Error('Tu reserva expiró. Vuelve a elegir tu asiento.'));
+  loadPaypalSdk().then(sdk => {
+    if (!box.isConnected) return;
+    return sdk.Buttons({
+      style:{ layout:'vertical', shape:'pill', label:'paypal' },
+      createOrder: async () => { const r = await POST('/bookings/'+hold.bookingId+'/paypal/order'); hold.until=Date.parse(r.holdUntil); return r.orderId; },
+      onApprove: async data => {
+        try {
+          const r = await POST('/bookings/'+hold.bookingId+'/paypal/capture', { orderId:data.orderID });
+          const bid = r.booking.id; hold={ tripId:null, bookingId:null, seats:[], until:0 };
+          stack=[{ s:'p_home' },{ s:'p_ticket', p:{ bid, fresh:true } }]; render();
+          toast('Pago con PayPal confirmado. Tu asiento está reservado.','ok');
+        } catch(e){ showError(e); fail(e); }
+      },
+      onError: showError
+    }).render(box);
+  }).catch(showError);
+};
 
 
 /* ---------- boleto */
@@ -228,13 +264,13 @@ LOAD.p_ticket = async (p) => { const r = await GET('/bookings/'+encodeURICompone
 SCREENS.p_ticket = (p) => {
   const b = bookingById(p.bid); if (!b) return top('Boleto')+'<main class="scr"><div class="empty">No encontramos este boleto.</div></main>';
   const t = b.trip, d = driverFor(t); const ok = b.status === 'confirmado';
-  const pm = b.payMethod === 'plin' ? 'Plin' : 'Yape';
+  const pm = b.payMethod === 'paypal' ? 'PayPal' : b.payMethod === 'plin' ? 'Plin' : 'Yape';
   return top('Tu boleto', { sub: 'Código '+b.code })+
   '<main class="scr">'+
     (b.status === 'por_confirmar' ? '<div class="note">'+ic('clock',18)+'<span><b>Comprobante enviado.</b> '+esc(shortName(d.name))+' revisa que le llegó tu '+pm+' y confirma tu asiento. Esta pantalla se actualiza sola y te avisamos por correo.</span></div>' : '')+
     (b.status === 'confirmado' && p.fresh ? '<div class="note ok">'+ic('check',18)+'<span><b>Pago confirmado con '+pm+'.</b> Asiento'+(b.seats.length>1?'s':'')+' '+b.seats.join(', ')+' reservado'+(b.seats.length>1?'s':'')+' a tu nombre.</span></div>' : '')+
     (b.status === 'rechazado' ? '<div class="note bad">'+ic('alert',18)+'<span><b>El conductor no pudo confirmar tu pago.</b> '+esc(b.payNote||'')+' Tu asiento se liberó; puedes reservar de nuevo.</span></div>' : '')+
-    (b.status === 'cancelado' ? '<div class="note bad">'+ic('alert',18)+'<span><b>Este viaje se canceló.</b> Si ya habías pagado, pide la devolución al conductor.</span></div>' : '')+
+    (b.status === 'cancelado' ? '<div class="note bad">'+ic('alert',18)+'<span><b>Este viaje se canceló.</b> '+(b.payMethod === 'paypal' ? 'Solicita la devolución a VIP Ruta Segura por WhatsApp.' : b.payMethod ? 'Coordina la devolución con el conductor.' : 'Puedes reservar otra salida.')+'</span></div>' : '')+
     (b.noShow ? '<div class="note bad">'+ic('clock',18)+'<span>No abordaste en los 20 minutos de espera y el asiento se liberó.</span></div>' : '')+
     '<article class="ticket"><div class="th"><span class="eb">Boleto de viaje · '+dateLong(t.date)+'</span><div class="cities"><div><b>'+OFF[t.from].city+'</b><small>'+t.time+'</small></div><div class="mid"></div><div style="text-align:right"><b>'+OFF[t.to].city+'</b><small>'+addMin(t.time,TRIP_MIN)+' aprox.</small></div></div></div>'+
       '<div class="perf"><i></i><i></i></div>'+
@@ -358,7 +394,7 @@ SCREENS.p_profile = () => {
     '<button class="card tight" data-act="nav" data-arg="verif" style="text-align:left"><div class="off"><span class="oi">'+ic('shield',22)+'</span><div><b>Verificación de identidad</b><small>DNI ✓ · Correo ✓ · Selfie '+(a.files.selfie?'✓':'pendiente')+' · Foto del DNI '+(a.files.dni_photo?'✓':'pendiente')+'</small></div>'+ic('chev')+'</div></button>'+
     '<button class="card tight" data-act="nav" data-arg="verif" style="text-align:left"><div class="off"><span class="oi">'+ic('users',22)+'</span><div><b>Contacto de emergencia</b><small>'+(a.emerg.name?esc(a.emerg.name)+' · '+esc(a.emerg.phone):'Agrega a alguien de confianza')+'</small></div>'+ic('chev')+'</div></button>'+
     '<h3 class="profile-heading">Ayuda y cuenta</h3>'+
-    '<div class="card tight"><div class="off"><span class="oi">'+ic('card',22)+'</span><div><b>Cómo se paga</b><small>Yape o Plin directo al conductor; él confirma tu asiento</small></div></div></div>'+
+    '<div class="card tight"><div class="off"><span class="oi">'+ic('card',22)+'</span><div><b>Cómo se paga</b><small>Yape o Plin directo al conductor; PayPal confirma tu asiento al completar el cobro</small></div></div></div>'+
     '<button class="card tight" data-act="nav" data-arg="landing" style="text-align:left"><div class="off"><span class="oi">'+ic('info',22)+'</span><div><b>Conoce VIP Ruta Segura</b><small>Cómo funciona, seguridad, flota y preguntas</small></div>'+ic('chev')+'</div></button>'+
     '<a class="btn line" href="https://wa.me/51972295066?text=Hola%2C%20necesito%20ayuda%20con%20VIP%20Ruta%20Segura" target="_blank" rel="noopener">'+ic('chat')+'Hablar con un asesor por WhatsApp</a><button class="link" data-act="terms">Términos y privacidad</button>'+
     (EDIT.can ? '<button class="btn dark" data-act="editOpen">'+ic('edit')+'Editar textos de la app</button>' : '')+

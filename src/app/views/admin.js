@@ -59,9 +59,9 @@ SCREENS.a_ops = () => {
   if (tab === 'pagos'){
     const st = F.pstat || 'pendiente'; const list = A_.payments || [];
     body = '<div class="chips">'+['pendiente','confirmado','rechazado'].map(k => chip(k[0].toUpperCase()+k.slice(1)+'s', st===k, 'pstat', k)).join('')+'</div>'+
-      (list.length ? list.map(p => '<section class="card tight"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+soles(p.amount)+' · '+(p.method==='plin'?'Plin':'Yape')+'</b><span class="bdg '+(p.status==='confirmado'?'ok':p.status==='rechazado'?'bad':'gold')+'">'+p.status+'</span></div>'+
+      (list.length ? list.map(p => '<section class="card tight"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+soles(p.amount)+' · '+(p.method==='paypal'?'PayPal':p.method==='plin'?'Plin':'Yape')+'</b><span class="bdg '+(p.status==='confirmado'?'ok':p.status==='rechazado'?'bad':'gold')+'">'+p.status+'</span></div>'+
         '<div class="kv"><span>Pasajero → conductor</span><b style="font-size:13px;text-align:right">'+esc(shortName(p.passenger))+' → '+esc(shortName(p.driver))+'</b></div><div class="kv"><span>'+esc(p.trip)+'</span><b class="mono">'+esc(p.code)+'</b></div><div class="kv"><span>N.º de operación</span><b class="mono">'+esc(p.opNo)+'</b></div>'+(p.note?'<small class="muted">'+esc(p.note)+'</small>':'')+
-        '<div class="actions2"><button class="btn xs line" data-act="viewFile" data-arg="'+esc(p.capture||'')+'">'+ic('doc',15)+'Ver captura</button>'+(p.status==='pendiente'?'<span></span>':'<span></span>')+'</div>'+
+        (p.capture ? '<div class="actions2"><button class="btn xs line" data-act="viewFile" data-arg="'+esc(p.capture)+'">'+ic('doc',15)+'Ver captura</button></div>' : '')+
         (p.status==='pendiente' ? '<div class="actions2"><button class="btn xs ok" data-act="payOk" data-arg="'+p.id+'">'+ic('check',15)+'Confirmar</button><button class="btn xs red" data-act="payNo" data-arg="'+p.id+'">Rechazar</button></div>' : '')+'</section>').join('') : '<div class="empty"><p>No hay pagos '+st+'s.</p></div>');
   } else if (tab === 'viajes'){
     const list = A_.trips || [];
