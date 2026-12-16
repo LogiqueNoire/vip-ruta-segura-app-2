@@ -168,13 +168,14 @@ end $$;
 
 create table if not exists paypal_orders (
   booking_id bigint primary key references bookings(id) on delete cascade,
-  order_id text not null unique,
+  order_id text unique,
   pen_total numeric(8,2) not null,
   usd_amount numeric(8,2) not null,
   pen_per_usd numeric(12,6) not null,
   capture_id text unique,
   created_at timestamptz not null default now()
 );
+alter table paypal_orders alter column order_id drop not null;
 
 create table if not exists reviews (
   id            bigserial primary key,

@@ -196,8 +196,21 @@ LOAD.p_pay = async () => {
 };
 function payMethods(t){ const p = DB_.pay[t.id] || {}; const methods = ['yape','plin'].filter(m => p[m]); if (DB_.paypal?.enabled) methods.push('paypal'); return methods; }
 const fmtPhone = s => String(s||'').replace(/(\d{3})(\d{3})(\d{3})/,'$1 $2 $3');
+const PAYPAL_PENDING_KEY = 'vip.paypal.pending';
+let paypalPendingMemory = null;
+function pendingPaypal(){ if (paypalPendingMemory) return paypalPendingMemory; try { return JSON.parse(sessionStorage.getItem(PAYPAL_PENDING_KEY) || 'null'); } catch (_) { return null; } }
+function savePendingPaypal(payload){ paypalPendingMemory = payload; try { sessionStorage.setItem(PAYPAL_PENDING_KEY, JSON.stringify(payload)); } catch (_) {} }
+async function completePaypal(){
+  const pending = pendingPaypal(); if (!pending) throw new Error('No encontramos un pago PayPal pendiente de registrar.');
+  const r = await POST('/bookings/'+encodeURIComponent(pending.bookingId)+'/paypal/complete', pending);
+  paypalPendingMemory = null; try { sessionStorage.removeItem(PAYPAL_PENDING_KEY); } catch (_) {}
+  const bid = r.booking.id; hold = { tripId:null, bookingId:null, seats:[], until:0 };
+  stack = [{ s:'p_home' }, { s:'p_ticket', p:{ bid, fresh:true } }]; render();
+  toast('Pago con PayPal registrado. Tu asiento está confirmado.','ok');
+}
 SCREENS.p_pay = () => {
   const t = trip(hold.tripId); const si = t ? seatInfo(t) : null;
+  if ((!t || !si.holding.length) && pendingPaypal()) return top('Pago PayPal')+'<main class="scr"><div class="note info"><span>PayPal capturó el pago, pero falta terminar el registro de tu reserva. No vuelvas a pagar.</span></div><button class="btn dark" data-act="paypalRetry">Completar mi reserva</button><p class="hint">Si no se completa, contacta a VIP Ruta Segura e indica la operación '+esc(pendingPaypal().captureId)+'.</p></main>';
   if (!t || !si.holding.length) return top('Pago')+'<main class="scr"><div class="empty"><h3 class="h-sec">Tu reserva expiró</h3><p>Vuelve a elegir tu asiento.</p><button class="btn sm" data-act="back">Volver</button></div></main>';
   const d = driverFor(t); const ms = payMethods(t); const m = ms.indexOf(F.method) >= 0 ? F.method : ms[0]; F.method = m;
   const choices = DB_.paypal?.enabled ? ms : [...ms, 'paypal'];
@@ -216,7 +229,7 @@ SCREENS.p_pay = () => {
     (ms.length ? (manual ? '<section class="card"><ol class="steps" style="margin:0"><li><div><b>Paga '+soles(ht.total)+' por '+label+'</b><span>Al número <b class="mono">'+fmtPhone(num)+'</b> a nombre de <b>'+esc(shortName(d.name))+'</b>.</span></div></li><li><div><b>Guarda tu comprobante</b><span>Anota el número de operación y toma una captura.</span></div></li><li><div><b>Súbelo aquí</b><span>El conductor revisa que le llegó y confirma tu asiento.</span></div></li></ol>'+
       '<button class="btn sm line" data-act="copyNum" data-arg="'+num+'">'+ic('copy',16)+'Copiar número</button></section>'+
       '<section class="card">'+field('opno','Número de operación',{ph:'Ej. 12345678', max:20, value:F.opno})+uplBox('capture','Captura de tu pago','Foto o captura del comprobante', F.capture, 'camera')+'</section>' :
-      '<section class="card paypal-checkout"><div class="paypal-summary"><img src="assets/payments/paypal.svg" alt="PayPal"><div><b>Cobro seguro con PayPal</b><small>Se cobrará aproximadamente USD '+(ht.total/DB_.paypal.penPerUsd).toFixed(2)+' · Tipo de cambio: S/ '+Number(DB_.paypal.penPerUsd).toFixed(3)+' por USD</small></div></div><p class="hint">El cobro lo recibe VIP Ruta Segura. El asiento se confirma automáticamente al completar el pago.</p><div id="paypal-buttons" aria-live="polite"></div><p id="paypal-error" class="hint" hidden></p></section>') :
+      '<section class="card paypal-checkout"><div class="paypal-summary"><img src="assets/payments/paypal.svg" alt="PayPal"><div><b>Cobro seguro con PayPal</b><small>Se cobrará aproximadamente USD '+(ht.total/DB_.paypal.penPerUsd).toFixed(2)+' · Tipo de cambio: S/ '+Number(DB_.paypal.penPerUsd).toFixed(3)+' por USD</small></div></div><p class="hint">El cobro lo recibe VIP Ruta Segura. El asiento se confirma automáticamente al completar el pago.</p>'+(pendingPaypal()?.bookingId === hold.bookingId ? '<div class="note info"><span>PayPal ya capturó este pago. Completa el registro de tu reserva; no vuelvas a pagar.</span></div><button class="btn dark" data-act="paypalRetry">Completar mi reserva</button>' : '<div id="paypal-buttons" aria-live="polite"></div>')+'<p id="paypal-error" class="hint" hidden></p></section>') :
       '<div class="note bad">'+ic('alert',18)+'<span>Este conductor aún no configuró Yape o Plin y PayPal está pendiente de activación. Elige otro viaje o inténtalo más tarde.</span></div>')+
     (!hold.bookingId ? '<div class="note info">'+ic('info',18)+'<span>Make aceptó la petición, pero aún no confirmó una reserva. Puedes revisar el pago; el envío del comprobante se habilitará cuando exista una reserva confirmada.</span></div>' : '')+
     (manual && ms.length ? '<div class="note info">'+ic('lock',18)+'<span>El pago va directo al conductor. Tu asiento queda <b>por confirmar</b> hasta que él lo apruebe; recibirás un correo cuando esté listo.</span></div>' : '')+
@@ -245,13 +258,22 @@ AFTER.p_pay = () => {
     if (!box.isConnected) return;
     return sdk.Buttons({
       style:{ layout:'vertical', shape:'pill', label:'paypal' },
-      createOrder: async () => { const r = await POST('/bookings/'+hold.bookingId+'/paypal/order'); hold.until=Date.parse(r.holdUntil); return r.orderId; },
-      onApprove: async data => {
+      createOrder: async (_, actions) => {
+        const r = await POST('/bookings/'+hold.bookingId+'/paypal/quote'); hold.until = Date.parse(r.holdUntil);
+        return actions.order.create({ purchase_units:[{ reference_id:r.bookingId, custom_id:r.bookingId,
+          amount:{ currency_code:'USD', value:r.usdAmount } }], application_context:{ shipping_preference:'NO_SHIPPING' } });
+      },
+      onApprove: async (_, actions) => {
         try {
-          const r = await POST('/bookings/'+hold.bookingId+'/paypal/capture', { orderId:data.orderID });
-          const bid = r.booking.id; hold={ tripId:null, bookingId:null, seats:[], until:0 };
-          stack=[{ s:'p_home' },{ s:'p_ticket', p:{ bid, fresh:true } }]; render();
-          toast('Pago con PayPal confirmado. Tu asiento está reservado.','ok');
+          const details = await actions.order.capture();
+          const unit = (details.purchase_units || []).find(x => String(x.reference_id) === String(hold.bookingId));
+          const capture = unit?.payments?.captures?.find(x => x.status === 'COMPLETED');
+          if (details.status !== 'COMPLETED' || !capture?.id || capture.amount?.currency_code !== 'USD')
+            throw new Error('PayPal aún no confirmó el cobro. Revisa tu cuenta antes de intentar de nuevo.');
+          const payload = { bookingId:hold.bookingId, orderId:details.id, captureId:capture.id,
+            status:capture.status, currency:capture.amount.currency_code, usdAmount:capture.amount.value, referenceId:unit.reference_id };
+          savePendingPaypal(payload);
+          await completePaypal();
         } catch(e){ showError(e); fail(e); }
       },
       onError: showError

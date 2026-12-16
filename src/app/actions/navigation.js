@@ -224,6 +224,7 @@ ACT.pay = () => once(async () => {
   stack = [{ s:'p_home' }, { s:'p_ticket', p:{ bid, fresh:true } }]; render();
   toast('Comprobante enviado. El conductor lo confirmará en breve.','gold');
 });
+ACT.paypalRetry = () => once(async () => { await completePaypal(); });
 ACT.ticket = (bid) => go('p_ticket', { bid });
 ACT.liveB = (bid) => { if (S.role !== 'pasajero') return; tryGeo(); go('p_live', { bid }); };
 ACT.follow = () => { F.follow = !F.follow; render(true); };

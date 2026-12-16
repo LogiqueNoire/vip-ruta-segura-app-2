@@ -85,7 +85,7 @@ El blueprint original de «Creaciones Google Sheets» solo llena la primera colu
 
 ### Cobros con PayPal
 
-Los pagos por Yape y Plin siguen llegando directamente al conductor y requieren que confirme el comprobante. PayPal cobra a la cuenta de VIP Ruta Segura y confirma el asiento al completarse el cobro. Configura `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE` (`sandbox` o `live`) y `PAYPAL_PEN_PER_USD` en el servidor. El total en soles se convierte a USD con esa tasa antes de crear la orden; el servidor fija y valida el importe de la reserva al capturar. Sin las cuatro variables, PayPal no aparece en la pantalla de pago. En viajes cancelados, la devolución de un cobro PayPal se gestiona desde la cuenta PayPal de VIP Ruta Segura.
+Los pagos por Yape y Plin siguen llegando directamente al conductor y requieren que confirme el comprobante. PayPal usa el mismo patrón de CineAgile: el SDK crea y captura la orden en el navegador con `PAYPAL_CLIENT_ID`; después la app registra la captura y confirma el asiento. Configura `PAYPAL_CLIENT_ID` (sandbox o live) y `PAYPAL_PEN_PER_USD` en el servidor. El total en soles se convierte a USD con esa tasa. Si falta una variable, PayPal aparece deshabilitado. El ID de la captura queda guardado para conciliar pagos y devoluciones. **Límite de seguridad:** sin credenciales de servidor ni webhook verificado, la respuesta enviada por el navegador no constituye una prueba independiente del cobro; este flujo no debe usarse para emitir boletos de valor real sin aceptar ese riesgo o agregar verificación del servidor. En viajes cancelados, la devolución de un cobro PayPal se gestiona desde la cuenta PayPal de VIP Ruta Segura.
 
 ### Correo con la API de Gmail (necesario en Render gratis)
 

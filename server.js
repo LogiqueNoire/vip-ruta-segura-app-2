@@ -927,9 +927,9 @@ api.post('/trips/:id/hold', needUser, needNeonUser, A(async (req, res) => {
 const CAPTURE_KIND = 'capture';
 api.get('/paypal/config', needUser, A(async (req, res) => res.json(paypal.publicConfig())));
 
-api.post('/bookings/:id/paypal/order', needUser, needNeonUser, A(async (req, res) => {
+api.post('/bookings/:id/paypal/quote', needUser, needNeonUser, A(async (req, res) => {
   if (!paypal.configured()) fail(503, 'PayPal aún no está disponible. Elige Yape o Plin.');
-  limit('paypal-order|' + req.user.id, 20, 3600e3);
+  limit('paypal-quote|' + req.user.id, 20, 3600e3);
   const out = await tx(async c => {
     const b = (await c.query('select * from bookings where id = $1 and user_id = $2 for update', [+req.params.id || 0, req.user.id])).rows[0];
     if (!b) fail(404, 'No encontramos esa reserva.');
@@ -940,50 +940,45 @@ api.post('/bookings/:id/paypal/order', needUser, needNeonUser, A(async (req, res
     if (!seats.length) fail(409, 'Elige al menos un asiento.');
     const price = await reprice(c, b.id);
     const usdAmount = paypal.usdFromPen(price.total);
-    const existing = (await c.query('select * from paypal_orders where booking_id = $1', [b.id])).rows[0];
-    let orderId = existing && Number(existing.pen_total) === price.total && Number(existing.usd_amount).toFixed(2) === usdAmount && Number(existing.pen_per_usd) === paypal.rate ? existing.order_id : null;
-    if (!orderId) {
-      const order = await paypal.createOrder(b.id, usdAmount);
-      if (!order.id || order.status !== 'CREATED') fail(502, 'PayPal no pudo iniciar el pago.');
-      orderId = order.id;
-      await c.query(`insert into paypal_orders (booking_id, order_id, pen_total, usd_amount, pen_per_usd)
-        values ($1,$2,$3,$4,$5) on conflict (booking_id) do update set order_id = excluded.order_id,
-        pen_total = excluded.pen_total, usd_amount = excluded.usd_amount, pen_per_usd = excluded.pen_per_usd,
-        capture_id = null, created_at = now()`, [b.id, orderId, price.total, usdAmount, paypal.rate]);
-    }
     const holdUntil = new Date(Math.min(new Date(t.dep_at).getTime(), Date.now() + 30 * 60000));
+    await c.query(`insert into paypal_orders (booking_id, pen_total, usd_amount, pen_per_usd)
+      values ($1,$2,$3,$4) on conflict (booking_id) do update set pen_total = excluded.pen_total,
+      usd_amount = excluded.usd_amount, pen_per_usd = excluded.pen_per_usd,
+      order_id = null, capture_id = null, created_at = now()`, [b.id, price.total, usdAmount, paypal.rate]);
     await c.query('update bookings set hold_until = $2 where id = $1', [b.id, holdUntil]);
-    return { orderId, usdAmount, holdUntil };
+    return { bookingId: String(b.id), penTotal: price.total, usdAmount, holdUntil };
   });
   res.json(out);
 }));
 
-api.post('/bookings/:id/paypal/capture', needUser, needNeonUser, A(async (req, res) => {
+api.post('/bookings/:id/paypal/complete', needUser, needNeonUser, A(async (req, res) => {
   if (!paypal.configured()) fail(503, 'PayPal aún no está disponible.');
+  limit('paypal-complete|' + req.user.id, 20, 3600e3);
+  const orderId = S(req.body.orderId).trim(), captureId = S(req.body.captureId).trim();
+  if (!/^[A-Za-z0-9-]{6,80}$/.test(orderId) || !/^[A-Za-z0-9-]{6,80}$/.test(captureId) || req.body.status !== 'COMPLETED')
+    fail(400, 'PayPal no devolvió una captura completada.');
   const out = await tx(async c => {
     const b = (await c.query('select * from bookings where id = $1 and user_id = $2 for update', [+req.params.id || 0, req.user.id])).rows[0];
     if (!b) fail(404, 'No encontramos esa reserva.');
     const po = (await c.query('select * from paypal_orders where booking_id = $1 for update', [b.id])).rows[0];
-    if (!po || S(req.body.orderId) !== po.order_id) fail(409, 'La orden de PayPal no corresponde a esta reserva.');
-    if (b.status === 'confirmado' && po.capture_id) return { booking: bookingDto(b, await bookingSeats(c, b.id)) };
+    if (b.status === 'confirmado' && po && po.order_id === orderId && po.capture_id === captureId)
+      return { booking: bookingDto(b, await bookingSeats(c, b.id)) };
     if (b.status !== 'hold' || new Date(b.hold_until) <= new Date()) fail(409, 'Tu reserva expiró antes de completar el cobro.');
     const t = await loadTrip(b.trip_id, c);
     if (t.status !== 'active' || new Date(t.dep_at) <= new Date()) fail(409, 'Este viaje ya salió.');
-    if (Number(b.total) !== Number(po.pen_total)) fail(409, 'El importe de la reserva cambió. Vuelve a iniciar el pago.');
-    const order = await paypal.captureOrder(po.order_id);
-    const unit = (order.purchase_units || []).find(x => String(x.reference_id) === String(b.id));
-    const capture = unit && unit.payments && unit.payments.captures && unit.payments.captures.find(x => x.status === 'COMPLETED');
-    if (order.status !== 'COMPLETED' || !capture || capture.amount?.currency_code !== 'USD' || Number(capture.amount.value).toFixed(2) !== Number(po.usd_amount).toFixed(2))
-      fail(502, 'PayPal todavía no confirmó el cobro. Revisa tu cuenta antes de volver a pagar.');
+    if (!po || Number(b.total) !== Number(po.pen_total)) fail(409, 'El importe de la reserva cambió. Vuelve a iniciar el pago.');
+    const usdAmount = Number(po.usd_amount).toFixed(2);
+    if (req.body.currency !== 'USD' || Number(req.body.usdAmount).toFixed(2) !== usdAmount || S(req.body.referenceId) !== String(b.id))
+      fail(409, 'Los datos del pago no coinciden con la reserva.');
     const seats = await bookingSeats(c, b.id);
     if (!seats.length) fail(409, 'Los asientos de la reserva ya no están disponibles.');
+    await c.query('update paypal_orders set order_id = $2, capture_id = $3 where booking_id = $1', [b.id, orderId, captureId]);
     await c.query(`insert into payments (booking_id, method, amount, operation_no, status, note, decided_at)
-      values ($1,'paypal',$2,$3,'confirmado',$4,now())`, [b.id, po.pen_total, capture.id, `Cobrado USD ${po.usd_amount} por PayPal`]);
-    await c.query('update paypal_orders set capture_id = $2 where booking_id = $1', [b.id, capture.id]);
+      values ($1,'paypal',$2,$3,'confirmado',$4,now())`, [b.id, b.total, captureId, `Captura PayPal comunicada por el navegador · USD ${usdAmount}`]);
     await c.query(`update bookings set status = 'confirmado', hold_until = null where id = $1`, [b.id]);
     const passenger = (await c.query('select email, name from users where id = $1', [b.user_id])).rows[0];
     const driver = (await c.query('select email, name, phone from users where id = $1', [t.driver_id])).rows[0];
-    return { booking: bookingDto({ ...b, status: 'confirmado', hold_until: null }, seats), passenger, driver, t, amount: po.pen_total, code: b.code, seats };
+    return { booking: bookingDto({ ...b, status: 'confirmado', hold_until: null }, seats), passenger, driver, t, amount: b.total, code: b.code, seats };
   });
   if (out.passenger) {
     sendMail(out.passenger.email, 'Reserva confirmada · ' + out.code, 'Tu asiento está confirmado',
