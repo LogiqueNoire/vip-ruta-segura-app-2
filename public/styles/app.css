@@ -418,6 +418,8 @@ small{font-size:12.5px}
 .meth{border:1.5px solid var(--line);border-radius:17px;background:var(--surface);min-height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:13px;padding:10px 6px;box-shadow:0 2px 6px rgba(16,34,57,.035);transition:border-color .15s,box-shadow .15s,transform .15s}
 .meth:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(16,34,57,.1)}
 .meth:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.meth:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
+.meth small{font-size:10px;color:var(--ink2);font-weight:600;text-align:center;line-height:1.2}
 .meth img{width:90px;height:42px;object-fit:contain;display:block}
 .meth-plin img{width:43px;height:43px}
 .meth-paypal img{width:95px;height:38px}
