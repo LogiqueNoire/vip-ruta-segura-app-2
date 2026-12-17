@@ -623,7 +623,7 @@ SCREENS.verif = (p) => {
   const lv = vLevel(role); const steps = vList(role); const done = lv.done === lv.total; const vs = vStatus(role);
   let body = steps.map(st => {
     const k = st.k, ok = st.done, open = F.vopen === k;
-    return '<div class="vstep '+(ok?'done':'')+'"><button '+(st.auto?'disabled':'data-act="vopen" data-arg="'+k+'"')+' aria-expanded="'+open+'"><span class="vi">'+ic(ok?'check':st.ic,20)+'</span><span class="vt"><b>'+st.t+'</b><small>'+(ok ? (st.auto ? st.s : 'Guardado · toca para cambiarlo') : st.s)+'</small></span>'+(ok?'<span class="bdg ok">Listo</span>':ic('chev',18))+'</button>'+(open ? '<div class="vb">'+vBody(role,k)+'</div>' : '')+'</div>';
+    return '<div class="vstep '+(ok?'done ':'')+(open?'open':'')+'"><button '+(st.auto?'disabled':'data-act="vopen" data-arg="'+k+'"')+' aria-expanded="'+open+'"><span class="vi">'+ic(ok?'check':st.ic,20)+'</span><span class="vt"><b>'+st.t+'</b><small>'+(ok ? (st.auto ? st.s : 'Guardado · toca para cambiarlo') : st.s)+'</small></span>'+(ok?'<span class="bdg ok">Listo</span>':ic('chev',18))+'</button>'+(open ? '<div class="vb">'+vBody(role,k)+'</div>' : '')+'</div>';
   }).join('');
   let footer = '';
   if (vs.st === 'approved') footer = '<div class="note ok">'+ic('shield',18)+'<span>'+(role==='pasajero' ? 'Cuenta verificada: los conductores verán tu insignia de pasajero confiable.' : 'Tu cuenta está verificada. Ya puedes publicar viajes y los pasajeros verán tu insignia.')+'</span></div>';
@@ -649,6 +649,7 @@ function vBody(role, k){
     const vt = F.vtype || veh.type || 'auto';
     return '<div class="fld"><label>Tipo de vehículo</label><div class="seg">'+['auto','camioneta','minivan'].map(x => '<button data-act="vtypeReg" data-arg="'+x+'" aria-pressed="'+(vt===x)+'">'+VT[x].label+'</button>').join('')+'</div></div>'+
       '<div class="row2">'+field('vmodel','Marca y modelo',{ph:'Ej. Hyundai H-1', value:veh.model||''})+field('vplate','Placa',{ph:'T4B-912', max:7, value:veh.plate||''})+'</div>'+
+      '<div class="veh-upload-heading"><b>Fotos del vehículo</b><small>Exterior e interior son obligatorias para la verificación.</small></div>'+
       uplBox('veh_ext','Foto exterior','Que se vea la placa', veh.ext, 'car')+uplBox('veh_int','Foto del interior','Los pasajeros la verán en «Conoce tu vehículo»', veh.int, 'seat')+uplBox('veh_bag','Foto de la maletera (opcional)','Ayuda al pasajero a saber qué equipaje entra', veh.bag, 'bag')+
       '<button class="btn sm dark" data-act="saveVeh">Guardar vehículo</button>';
   }
@@ -1397,6 +1398,7 @@ const loadingHTML = s => '<main class="scr"><div class="proc"><div class="spin">
 const errorHTML = c => top('Algo salió mal', { back:stack.length > 1 })+'<main class="scr"><div class="empty">'+ic('wifi',40)+'<h3 class="h-sec">No pudimos cargar esta pantalla</h3><p>'+esc(c.err)+'</p><button class="btn sm" data-act="retry">Reintentar</button></div></main>'+(isTab(c.s) ? navBar(c.s) : '');
 function render(keepScroll){
   const c = cur(); const prev = app.querySelector('.scr'); const st = keepScroll && prev ? prev.scrollTop : 0;
+  phone.classList.toggle('verification-screen', c.s === 'verif');
   if (advisorFab) advisorFab.hidden = false;
   if (!allowed(c.s)){ const r = ME ? (ME.isAdmin ? 'admin' : (S.role === 'conductor' && ME.driver ? 'conductor' : 'pasajero')) : null; stack = [{ s: r ? homeOf(r) : 'welcome' }]; return render(); }
   if (LOAD[c.s] && !c.loaded){

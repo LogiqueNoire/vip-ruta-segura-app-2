@@ -295,7 +295,16 @@ small{font-size:12.5px}
 .vstep .vt b{display:block;font-size:15px}
 .vstep .vt small{color:var(--muted)}
 .vstep .vb{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.vstep.open{border-color:#B6C9DB;box-shadow:0 8px 22px rgba(23,34,53,.07)}
+.vstep.open>button{background:#F7F9FC}
+.vstep.open .vb{gap:14px;padding:16px 18px 18px}
+.vstep.open .vb>.btn{width:100%;min-height:48px;margin-top:4px}
+.veh-upload-heading{display:flex;flex-direction:column;gap:2px;padding-top:4px;border-top:1px solid var(--line)}
+.veh-upload-heading b{font-size:14px}
+.veh-upload-heading small{color:var(--muted)}
 .upl{position:relative;display:flex;align-items:center;gap:12px;border:1.5px dashed #BFC4CC;border-radius:14px;padding:12px;cursor:pointer;background:#FAFBFC}
+.upl:hover{border-color:var(--gold-d);background:#FFFDF5}
+.upl>span{min-width:0}
 .upl input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .upl img{width:56px;height:56px;border-radius:10px;object-fit:cover}
 .upl .ph{width:56px;height:56px;border-radius:10px;background:#EEF0F3;display:grid;place-items:center;color:var(--ink2)}
@@ -546,6 +555,7 @@ small{font-size:12.5px}
 .toast.ok svg{color:#5FD3A0}
 .toast.bad svg{color:#FF8C82}
 .toast.gold svg{color:var(--gold)}
+.phone.verification-screen>.toast{top:76px;bottom:auto!important;right:16px;left:auto;transform:none;text-align:left;justify-content:flex-start;width:min(380px,calc(100% - 32px))}
 
 /* ---------- panel lateral (escritorio) */
 .side .slogo{padding:6px 0}
@@ -664,6 +674,7 @@ small{font-size:12.5px}
   #app>.scr.profile-edit{padding-inline:max(24px,calc((100% - 600px)/2))}
   #app>.scr.verification{display:grid!important;grid-template-columns:repeat(2,minmax(0,600px));justify-content:center;align-content:start;align-items:start;gap:16px 24px;padding-inline:24px}
   #app>.scr.verification>*{width:100%;max-width:none!important;min-width:0;grid-column:auto}
+  #app>.scr.verification>.vstep.open{grid-column:1/-1;justify-self:center;max-width:600px!important}
   #app>.scr.verification>.card,#app>.scr.verification>.note,#app>.scr.verification>.btn,#app>.scr.verification>.hint{grid-column:1/-1}
   #app>.scr.manifest>*{align-self:center}
   #app>.top.profile-header{padding-inline:max(24px,calc((100% - 824px)/2))}

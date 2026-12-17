@@ -14,6 +14,7 @@ const loadingHTML = s => '<main class="scr"><div class="proc"><div class="spin">
 const errorHTML = c => top('Algo salió mal', { back:stack.length > 1 })+'<main class="scr"><div class="empty">'+ic('wifi',40)+'<h3 class="h-sec">No pudimos cargar esta pantalla</h3><p>'+esc(c.err)+'</p><button class="btn sm" data-act="retry">Reintentar</button></div></main>'+(isTab(c.s) ? navBar(c.s) : '');
 function render(keepScroll){
   const c = cur(); const prev = app.querySelector('.scr'); const st = keepScroll && prev ? prev.scrollTop : 0;
+  phone.classList.toggle('verification-screen', c.s === 'verif');
   if (advisorFab) advisorFab.hidden = false;
   if (!allowed(c.s)){ const r = ME ? (ME.isAdmin ? 'admin' : (S.role === 'conductor' && ME.driver ? 'conductor' : 'pasajero')) : null; stack = [{ s: r ? homeOf(r) : 'welcome' }]; return render(); }
   if (LOAD[c.s] && !c.loaded){
