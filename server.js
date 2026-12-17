@@ -1442,7 +1442,7 @@ async function seedAdmin() {
   if (!email || !pass) { console.warn('[admin] Define ADMIN_EMAIL y ADMIN_PASSWORD para crear el administrador.'); return; }
   const u = (await q('select id, pass_hash, is_admin from users where lower(email) = $1', [email])).rows[0];
   if (!u) { await q('insert into users (email, name, pass_hash, is_admin) values ($1,$2,$3,true)', [email, process.env.ADMIN_NAME || 'Administrador VIP', await bcrypt.hash(pass, 10)]); console.log('[admin] creado: ' + email); }
-  else if (!u.is_admin || !(await bcrypt.compare(pass, u.pass_hash))) { await q('update users set is_admin = true, pass_hash = $2 where id = $1', [u.id, await bcrypt.hash(pass, 10)]); console.log('[admin] actualizado: ' + email); }
+  else if (!u.is_admin) { await q('update users set is_admin = true where id = $1', [u.id]); console.log('[admin] permisos actualizados: ' + email); }
 }
 
 async function main() {
